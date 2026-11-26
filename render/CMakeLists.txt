@@ -1,5 +1,6 @@
 # splatrender — Vulkan 1.3 renderer library (vkutil layer + splat pipeline)
 add_library(splatrender STATIC
+    src/palette_assigner.cpp
     src/radix_sort.cpp
     src/splat_renderer.cpp
     src/vk_buffer.cpp
@@ -22,7 +23,8 @@ pocketsplat_embed_shaders(splatrender
     shaders/radix_spine.comp
     shaders/radix_downsweep.comp
     shaders/radix_downsweep_mask.comp
-    shaders/radix_downsweep_staged.comp)
+    shaders/radix_downsweep_staged.comp
+    shaders/palette_assign.comp)
 
 # Standalone sort correctness test + benchmark (ADR-0004). Needs a GPU; registered with ctest so
 # sort changes cannot merge silently on the dev machine.
@@ -32,6 +34,13 @@ pocketsplat_embed_shaders(sortbench sortbench/subgroup_probe.comp)
 if(POCKETSPLAT_BUILD_TESTS)
     add_test(NAME sortbench_correctness COMMAND sortbench --validation --iters 3)
     add_test(NAME sortbench_correctness_staged COMMAND sortbench --validation --iters 3 --scatter staged)
+endif()
+# SH1 palette assignment on the GPU against the CPU kernel (Phase 10): identity self-test (ctest,
+# needs a GPU - CI excludes ^gpu_) and timing of the final assignment / e-means training.
+add_executable(palettegpu palettegpu/main.cpp)
+target_link_libraries(palettegpu PRIVATE splatrender pocketsplat_warnings)
+if(POCKETSPLAT_BUILD_TESTS)
+    add_test(NAME gpu_palette_assign_identity COMMAND palettegpu --self-test --validation)
 endif()
 target_include_directories(splatrender PUBLIC include)
 target_compile_definitions(splatrender PUBLIC VK_NO_PROTOTYPES)

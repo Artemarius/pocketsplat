@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <set>
 #include <vector>
@@ -371,6 +372,54 @@ TEST(Palette, EMeansIsDeterministicAndIndependentOfThreads) {
     const Result<Sh1Palette> d = train_sh1_palette(cloud, params);
     ASSERT_TRUE(d);
     EXPECT_NE(a.value().centroids, d.value().centroids);
+}
+
+TEST(Palette, ExternalAssignerFollowingTheDocumentedScoreGivesTheCpuPalette) {
+    // An assigner written from palette.h's contract alone (SoA layout, half norms, the summation
+    // tree, strict < ) must train the very palette the CPU kernel trains; one that declines every
+    // call must fall back to the CPU kernel; no assigner is the CPU kernel.
+    const SplatCloud cloud = cloud_with_sh1(random_vectors(20000, 5, 0.4f));
+    PaletteParams params;
+    params.k = 96;
+    params.epochs = 3;
+    params.trainer = PaletteTrainer::kEMeans;
+    params.threads = 2;
+    const Result<Sh1Palette> cpu = train_sh1_palette(cloud, params);
+    ASSERT_TRUE(cpu);
+
+    std::size_t calls = 0, points_seen = 0;
+    params.assigner = [&](const float* x, std::size_t n, const CentroidSoa& soa, std::uint16_t* labels) {
+        ++calls;
+        points_seen += n;
+        const std::size_t s = soa.stride;
+        for (std::size_t i = 0; i < n; ++i) {
+            const float* p = x + i * kSh1Dims;
+            float best = std::numeric_limits<float>::infinity();
+            std::uint16_t best_j = 0;
+            for (std::uint32_t j = 0; j < soa.k; ++j) {
+                float t[kSh1Dims];
+                for (int d = 0; d < kSh1Dims; ++d) t[d] = p[d] * soa.c[static_cast<std::size_t>(d) * s + j];
+                const float dot = ((t[0] + t[1]) + (t[2] + t[3])) + ((t[4] + t[5]) + (t[6] + t[7])) + t[8];
+                const float score = soa.half_norm[j] - dot;
+                if (score < best) best = score, best_j = static_cast<std::uint16_t>(j);
+            }
+            labels[i] = best_j;
+        }
+        return true;
+    };
+    const Result<Sh1Palette> external = train_sh1_palette(cloud, params);
+    ASSERT_TRUE(external);
+    EXPECT_EQ(external.value().centroids, cpu.value().centroids);
+    EXPECT_EQ(external.value().labels, cpu.value().labels);
+    EXPECT_EQ(external.value().stats.mse, cpu.value().stats.mse);
+    EXPECT_EQ(calls, external.value().stats.updates + 16u);  // every batch, then 16 final slices
+    EXPECT_EQ(points_seen, 3u * cloud.count + cloud.count);
+
+    params.assigner = [](const float*, std::size_t, const CentroidSoa&, std::uint16_t*) { return false; };
+    const Result<Sh1Palette> declined = train_sh1_palette(cloud, params);
+    ASSERT_TRUE(declined);
+    EXPECT_EQ(declined.value().centroids, cpu.value().centroids);
+    EXPECT_EQ(declined.value().labels, cpu.value().labels);
 }
 
 TEST(Palette, EMeansOverridesAndRevival) {

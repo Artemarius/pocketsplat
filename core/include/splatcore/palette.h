@@ -29,6 +29,29 @@ inline constexpr std::uint32_t kMaxPaletteSize = 65536;  // indices fit 16 bits
 
 enum class PaletteTrainer { kLloyd, kHamerly, kEMeans };
 
+// Centroids in the assignment kernel's structure-of-arrays form: dimension d of centroid j at
+// c[d * stride + j], and half the squared norm. argmin_j |x - c_j|^2 = argmin_j (|c_j|^2 / 2 - x.c_j),
+// so a pair costs nine multiply-adds. Rows are padded to a multiple of 8 with zero centroids whose
+// half norm is +inf, so padding never wins. Public so an external kernel (the Vulkan pass in
+// splatrender, Phase 10) scores with the very same half norms.
+struct CentroidSoa {
+    std::uint32_t k = 0;
+    std::uint32_t stride = 0;
+    std::vector<float> c;
+    std::vector<float> half_norm;
+};
+
+// Fills `soa` from k centroids in array-of-structures form, reusing its storage.
+void fill_centroid_soa(CentroidSoa& soa, const float* aos, std::uint32_t k);
+
+// An external assignment kernel: for each of the n points (kSh1Dims floats each, AoS) the index of
+// the nearest centroid of `soa`, scored as the CPU kernel scores it - half_norm[j] minus the dot
+// product summed as ((t0 + t1) + (t2 + t3)) + ((t4 + t5) + (t6 + t7)) + t8, td = x[d] * c_j[d], no
+// fused multiply-adds, strictly smaller wins (lowest index on ties). Returns false when it cannot
+// run; the caller then uses the CPU kernel for that call.
+using PaletteAssigner =
+    std::function<bool(const float* points, std::size_t n, const CentroidSoa& soa, std::uint16_t* labels)>;
+
 // The error of a training stopped by PaletteParams::progress.
 inline constexpr const char* kPaletteCancelled = "palette training cancelled";
 
@@ -50,6 +73,9 @@ struct PaletteParams {
     // Returning false stops at that point; train_sh1_palette then fails with kPaletteCancelled.
     // Null = never cancel.
     std::function<bool(double)> progress;
+    // e-means batches and the final assignment of every splat use this kernel instead of the CPU's
+    // when set (Lloyd and Hamerly ignore it). Null = the CPU kernel.
+    PaletteAssigner assigner;
 };
 
 // e-means schedule from the paper's scaling laws (§3.3, Table 2) for n training points, k clusters

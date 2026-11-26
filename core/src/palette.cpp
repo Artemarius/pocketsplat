@@ -37,32 +37,11 @@ namespace {
 
 constexpr float kInf = std::numeric_limits<float>::infinity();
 
-// Centroids in structure-of-arrays form for the assignment kernel: dimension d of centroid j at
-// c[d * stride + j], and half the squared norm. argmin_j |x - c_j|^2 = argmin_j (|c_j|^2 / 2 - x.c_j),
-// so a pair costs nine multiply-adds. Rows are padded to a multiple of 8 with zero centroids whose
-// half norm is +inf, so padding never wins.
-struct SoaCentroids {
-    std::uint32_t k = 0;
-    std::uint32_t stride = 0;
-    std::vector<float> c;
-    std::vector<float> half_norm;
-};
+// The kernel's centroid layout is the public CentroidSoa (palette.h).
+using SoaCentroids = CentroidSoa;
 
-// Fills `soa` from k centroids in array-of-structures form, reusing its storage.
 void fill_soa(SoaCentroids& soa, const float* aos, std::uint32_t k) {
-    soa.k = k;
-    soa.stride = (k + 7u) & ~7u;
-    soa.c.assign(static_cast<std::size_t>(kSh1Dims) * soa.stride, 0.0f);
-    soa.half_norm.assign(soa.stride, kInf);
-    for (std::uint32_t j = 0; j < k; ++j) {
-        float norm = 0.0f;
-        for (int d = 0; d < kSh1Dims; ++d) {
-            const float v = aos[static_cast<std::size_t>(kSh1Dims) * j + d];
-            soa.c[static_cast<std::size_t>(d) * soa.stride + j] = v;
-            norm += v * v;
-        }
-        soa.half_norm[j] = 0.5f * norm;
-    }
+    fill_centroid_soa(soa, aos, k);
 }
 
 float exact_sq_dist(const float* x, const float* aos, std::uint32_t label) {
@@ -436,6 +415,7 @@ struct Training {
     std::vector<float>* centroids = nullptr;  // kSh1Dims * k
     PaletteStats* stats = nullptr;
     const std::function<bool(double)>* progress = nullptr;  // PaletteParams::progress
+    const PaletteAssigner* assigner = nullptr;              // PaletteParams::assigner (e-means batches)
     double work_total = 1.0;  // points: epochs x m training, then every splat once
 
     // Reports `points_done` of work_total; false = the caller asked to stop.
@@ -792,10 +772,13 @@ bool train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
                 std::copy_n(tr.point(order[b0 + p]), kSh1Dims,
                             points.data() + static_cast<std::size_t>(kSh1Dims) * p);
             fill_soa(soa, tr.centroids->data(), k);
-            pool.dynamic(bn, [&](std::size_t begin, std::size_t end) {
-                assign_range(points.data(), begin, end, soa, tr.centroids->data(), labels.data() + begin,
-                             nullptr);
-            });
+            if (tr.assigner == nullptr || !*tr.assigner ||
+                !(*tr.assigner)(points.data(), bn, soa, labels.data())) {
+                pool.dynamic(bn, [&](std::size_t begin, std::size_t end) {
+                    assign_range(points.data(), begin, end, soa, tr.centroids->data(), labels.data() + begin,
+                                 nullptr);
+                });
+            }
             tr.stats->pairs += static_cast<std::uint64_t>(bn) * k;
 
             const double alpha =
@@ -875,6 +858,22 @@ EMeansSchedule emeans_schedule(std::size_t n, std::uint32_t k, std::uint32_t epo
     return schedule;
 }
 
+void fill_centroid_soa(CentroidSoa& soa, const float* aos, std::uint32_t k) {
+    soa.k = k;
+    soa.stride = (k + 7u) & ~7u;
+    soa.c.assign(static_cast<std::size_t>(kSh1Dims) * soa.stride, 0.0f);
+    soa.half_norm.assign(soa.stride, kInf);
+    for (std::uint32_t j = 0; j < k; ++j) {
+        float norm = 0.0f;
+        for (int d = 0; d < kSh1Dims; ++d) {
+            const float v = aos[static_cast<std::size_t>(kSh1Dims) * j + d];
+            soa.c[static_cast<std::size_t>(d) * soa.stride + j] = v;
+            norm += v * v;
+        }
+        soa.half_norm[j] = 0.5f * norm;
+    }
+}
+
 void assign_nearest(const float* points, std::size_t n, const float* centroids, std::uint32_t k,
                     std::uint16_t* labels, float* sq_dist, std::uint32_t threads) {
     if (n == 0 || k == 0) return;
@@ -952,6 +951,7 @@ Result<Sh1Palette> train_sh1_palette(const float* sh1, std::size_t count, const 
     tr.centroids = &palette.centroids;
     tr.stats = &palette.stats;
     tr.progress = &params.progress;
+    tr.assigner = &params.assigner;
     const double train_work = double(params.epochs) * double(m);
     tr.work_total = std::max(1.0, train_work + double(n));
     bool completed = true;
@@ -994,10 +994,20 @@ Result<Sh1Palette> train_sh1_palette(const float* sh1, std::size_t count, const 
         for (std::size_t s0 = 0; s0 < n; s0 += slice) {
             if (!tr.report(train_work + double(s0))) return R::failure(kPaletteCancelled);
             const std::size_t s1 = std::min(n, s0 + slice);
-            final_pool.dynamic(s1 - s0, [&](std::size_t begin, std::size_t end) {
-                assign_range(sh1, s0 + begin, s0 + end, soa, palette.centroids.data(),
-                             palette.labels.data() + s0 + begin, sq_dist.data() + s0 + begin);
-            });
+            const float* slice_points = sh1 + static_cast<std::size_t>(kSh1Dims) * s0;
+            if (params.assigner && params.assigner(slice_points, s1 - s0, soa, palette.labels.data() + s0)) {
+                final_pool.dynamic(s1 - s0, [&](std::size_t begin, std::size_t end) {
+                    for (std::size_t i = s0 + begin; i < s0 + end; ++i) {
+                        sq_dist[i] = exact_sq_dist(sh1 + static_cast<std::size_t>(kSh1Dims) * i,
+                                                   palette.centroids.data(), palette.labels[i]);
+                    }
+                });
+            } else {
+                final_pool.dynamic(s1 - s0, [&](std::size_t begin, std::size_t end) {
+                    assign_range(sh1, s0 + begin, s0 + end, soa, palette.centroids.data(),
+                                 palette.labels.data() + s0 + begin, sq_dist.data() + s0 + begin);
+                });
+            }
         }
         tr.report(tr.work_total);  // 1.0; a cancel this late is too late to save anything
     }

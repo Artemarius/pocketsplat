@@ -28,7 +28,7 @@ jobs:
       - name: Build
         run: cmake --build build -j
       - name: Test (GPU tests excluded - no Vulkan device on the runner)
-        run: ctest --test-dir build --output-on-failure -E "^sortbench_"
+        run: ctest --test-dir build --output-on-failure -E "^(sortbench|gpu)_"
 
   android:
     name: Android app (debug APK)
