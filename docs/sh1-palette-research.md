@@ -515,9 +515,9 @@ the app or the viewer.
   `gpu_palette_assign_identity`) finds no differing label on the RTX 3060 or the Adreno 750, and a
   full e-means-3 training at k 16,384 gives the CPU's centroids and labels bit for bit on both
   (hornedlizard; stump: the same MSE to nine digits). The laptop's Intel UHD iGPU passes the
-  self-test with every kernel and trains hornedlizard at k 4,096 bit-identically too. So on the
-  three GPUs tested the palettes stay the CPU's; an untested GPU (the Adreno 830, whatever the
-  Windows viewer meets) is not covered, so a host should run a small identity check at start-up and
+  self-test with every kernel and trains hornedlizard at k 4,096 bit-identically too, and the S25U's
+  Adreno 830 passes the self-test with every kernel. So on the four GPUs tested the palettes stay the
+  CPU's; an untested GPU (whatever the Windows viewer meets) is not covered, so a host should run a small identity check at start-up and
   fall back to the CPU kernel if it fails.
 * **S24 Ultra** (deciding; `benchmarks/palette-gpu-assign-s24u-f7bf2cf-2026-11-27.csv`, on battery):
 
@@ -530,8 +530,10 @@ the app or the viewer.
 
   The 750 labels ~9.6 G pairs/s at k 16,384 (about 8 at k 4,096) whatever the kernel's shape
   (direct, vec4, lanes, workgroup 64–256: 1.308–1.315 s); shared-memory tiles are slower (negative
-  results log). The cause is not separated: the GPU clock was not recorded in these short headless
-  runs, and the repeating 1.308 s looks as much clock-bound as ALU-bound. On the laptop's RTX
+  results log). Not the clock: sampled every 100 ms (`palette-gpu-clock-s24u-3faefeb-2026-11-27.csv`),
+  the GPU runs at its maximum 1000 MHz whenever it is busy (157 of 158 samples in a stump training). At
+  1 GHz, 9.6 G pairs/s is ~10 pairs per cycle, far under the ALU width; `precise` (no fused
+  multiply-add) is the untested suspect. On the laptop's RTX
   (indicative only, CLAUDE.md §7) vec4 / lanes are 1.6× faster than direct (hornedlizard training
   38.5 s CPU → 1.2 s).
 * Heat: the GPU stump training at k 16,384 ended at thermal status 0 (skin 35.9 → 37.7 °C), the CPU
@@ -543,7 +545,7 @@ the app or the viewer.
   queue (submits synchronised with the render thread) or the loader has to move to per-device
   function tables. At the 1 M default with 16,384 entries the palette stage would drop from 23 s to
   an estimated 11–12 s on the S24U (scaled from hornedlizard's 8.3–9.1 s at 0.76 M; unmeasured).
-  Before that: the GPU clock during an assignment (kgsl), the self-test on the S25U, and an assigner
+  Before that: an assigner
   sized for the import (batch or n / 16 slices, ~10 MB) instead of palettegpu's whole-scene buffers.
 
 ## 7. Negative results
