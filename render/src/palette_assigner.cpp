@@ -7,6 +7,7 @@
 
 #include "palette_assign_comp.spv.h"
 #include "palette_assign_tiled_comp.spv.h"
+#include "palette_assign_vec4_comp.spv.h"
 
 namespace splatrender {
 namespace {
@@ -93,6 +94,8 @@ Status PaletteAssigner::init(Context& context, std::size_t max_points, std::uint
         if (tile == 0) return Status::failure("palette assigner: bad tile");
         info.spirv = std::span(k_palette_assign_tiled_comp_spv);
         info.constants = tile_constant;
+    } else if (kernel == PaletteKernel::vec4) {
+        info.spirv = std::span(k_palette_assign_vec4_comp_spv);
     } else {
         info.spirv = std::span(k_palette_assign_comp_spv);
     }

@@ -11,7 +11,7 @@
 //       e-means training with the CPU kernel, then with the GPU assigner (batches and final
 //       assignment): wall times, the GPU's submits and time, and whether centroids and labels are
 //       bit-identical.
-// Common: --kernel direct|tiled (default direct), --tile N (tiled: centroids per shared-memory tile,
+// Common: --kernel direct|tiled|vec4 (default direct), --tile N (tiled: centroids per shared-memory tile,
 // default 256), --workgroup N (default 64), --gpu NAME (substring), --validation.
 // .sh1 files come from `palettebench <scene> --write-sh1` (layout in tools/palettebench/main.cpp).
 // Timings on the dev laptop are indicative only; the deciding numbers come from the S24 Ultra.
@@ -135,10 +135,12 @@ int main(int argc, char** argv) {
             seed = std::stoull(next());
         else if (a == "--threads")
             threads = static_cast<std::uint32_t>(std::stoul(next()));
-        else if (a == "--kernel")
-            kernel =
-                next() == "tiled" ? splatrender::PaletteKernel::tiled : splatrender::PaletteKernel::direct;
-        else if (a == "--tile")
+        else if (a == "--kernel") {
+            const std::string v = next();
+            kernel = v == "tiled"  ? splatrender::PaletteKernel::tiled
+                     : v == "vec4" ? splatrender::PaletteKernel::vec4
+                                   : splatrender::PaletteKernel::direct;
+        } else if (a == "--tile")
             tile = static_cast<std::uint32_t>(std::stoul(next()));
         else if (a == "--workgroup")
             workgroup = static_cast<std::uint32_t>(std::stoul(next()));
@@ -194,8 +196,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("points %zu, k %u, kernel %s, tile %u, workgroup %u, slice %zu points\n", n, k,
-                kernel == splatrender::PaletteKernel::tiled ? "tiled" : "direct", tile, workgroup,
-                gpu.slice_points());
+                kernel == splatrender::PaletteKernel::tiled  ? "tiled"
+                : kernel == splatrender::PaletteKernel::vec4 ? "vec4"
+                                                             : "direct",
+                tile, workgroup, gpu.slice_points());
 
     if (mode == "final") {
         std::mt19937_64 rng(seed);

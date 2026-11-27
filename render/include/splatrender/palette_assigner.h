@@ -15,8 +15,9 @@
 namespace splatrender {
 
 // direct: centroids read from the storage buffer by every invocation (palette_assign.comp);
-// tiled: the workgroup stages `tile` centroids in shared memory per step (palette_assign_tiled.comp).
-enum class PaletteKernel { direct, tiled };
+// tiled: the workgroup stages `tile` centroids in shared memory per step (palette_assign_tiled.comp;
+// slower on the Adreno 750, docs/benchmarks); vec4: four centroids per load (palette_assign_vec4.comp).
+enum class PaletteKernel { direct, tiled, vec4 };
 
 // SH1 palette assignment on the GPU (Phase 10; shaders/palette_assign.comp): the nearest palette
 // entry of each point, scored exactly as splatcore's CPU kernel scores it, so the labels - and a
