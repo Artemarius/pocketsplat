@@ -532,8 +532,8 @@ the app or the viewer.
   (direct, vec4, lanes, workgroup 64–256: 1.308–1.315 s); shared-memory tiles are slower (negative
   results log). Not the clock: sampled every 100 ms (`palette-gpu-clock-s24u-3faefeb-2026-11-27.csv`),
   the GPU runs at its maximum 1000 MHz whenever it is busy (157 of 158 samples in a stump training). At
-  1 GHz, 9.6 G pairs/s is ~10 pairs per cycle, far under the ALU width; `precise` (no fused
-  multiply-add) is the untested suspect. On the laptop's RTX
+  1 GHz, 9.6 G pairs/s is ~10 pairs per cycle, which looks low for a GPU of this class (no peak
+  figure checked); `precise` (no fused multiply-add) is the untested suspect. On the laptop's RTX
   (indicative only, CLAUDE.md §7) vec4 / lanes are 1.6× faster than direct (hornedlizard training
   38.5 s CPU → 1.2 s).
 * Heat: the GPU stump training at k 16,384 ended at thermal status 0 (skin 35.9 → 37.7 °C), the CPU
