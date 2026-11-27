@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 #include "splatcore/result.h"
@@ -67,7 +68,12 @@ public:
     std::uint64_t validation_message_count() const { return m_validation_messages.load(); }
     void count_validation_message() { m_validation_messages.fetch_add(1); }
 
-    void wait_idle() const;
+    void wait_idle() const;  // takes queue_mutex()
+
+    // Host access to the queue must be externally synchronised (Vulkan spec): every submit, present,
+    // queue/device wait-idle holds this lock - the render thread and an import thread (the GPU palette
+    // assigner, Phase 10) share the queue. Wait on fences outside it.
+    std::mutex& queue_mutex() const { return m_queue_mutex; }
 
     // Every GPU the instance reported, one "name (Vulkan a.b.c, type)" line each, filled during
     // init even when it fails, so a host can tell the user what was found.
@@ -79,6 +85,7 @@ private:
     VkPhysicalDevice m_physical_device = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkQueue m_queue = VK_NULL_HANDLE;
+    mutable std::mutex m_queue_mutex;
     std::uint32_t m_queue_family = 0;
     VmaAllocator m_allocator = VK_NULL_HANDLE;
     float m_timestamp_period_ns = 0.0f;

@@ -15,6 +15,7 @@
 #include "splatcore/quality_controller.h"
 #include "splatcore/result.h"
 #include "splatcore/scene_load.h"
+#include "splatrender/palette_assigner.h"
 #include "splatrender/splat_renderer.h"
 #include "splatrender/vk_context.h"
 #include "splatrender/vk_frame.h"
@@ -22,6 +23,10 @@
 #include "splatrender/vk_timer.h"
 
 namespace pocketsplat {
+
+// The process-wide GPU palette assigner (Phase 10): the host attaches its Context while it lives,
+// the handle-free import (jni_bridge.cpp) uses it when a host is up and the CPU kernel otherwise.
+splatrender::PaletteAssignService& palette_assign_service();
 
 // Interactive renderer settings on the phone (ADR-0008): 16-bit sort keys and contribution
 // culling below 0.1 px of full coverage, each inside the measured image-quality budget. The bench

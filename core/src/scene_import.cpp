@@ -183,6 +183,7 @@ Result<ImportReport> import_scene(const fs::path& src, const fs::path& dst, cons
         params.epochs = options.palette_epochs;
         params.threads = options.palette_threads;
         params.progress = options.palette_progress;
+        params.assigner = options.palette_assigner;
         palette = train_sh1_palette(cloud, params);
         if (!palette) {
             if (palette.error() == kPaletteCancelled) return cancelled();

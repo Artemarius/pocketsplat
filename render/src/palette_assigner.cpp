@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <random>
+#include <string>
+#include <vector>
 
 #include "palette_assign_comp.spv.h"
+#include "palette_assign_fast_comp.spv.h"
 #include "palette_assign_lanes_comp.spv.h"
 #include "palette_assign_tiled_comp.spv.h"
 #include "palette_assign_vec4_comp.spv.h"
@@ -95,6 +100,8 @@ Status PaletteAssigner::init(Context& context, std::size_t max_points, std::uint
         if (tile == 0) return Status::failure("palette assigner: bad tile");
         info.spirv = std::span(k_palette_assign_tiled_comp_spv);
         info.constants = tile_constant;
+    } else if (kernel == PaletteKernel::fast) {
+        info.spirv = std::span(k_palette_assign_fast_comp_spv);
     } else if (kernel == PaletteKernel::lanes) {
         info.spirv = std::span(k_palette_assign_lanes_comp_spv);
     } else if (kernel == PaletteKernel::vec4) {
@@ -174,8 +181,11 @@ Status PaletteAssigner::assign(const float* points, std::size_t n, const splatco
     std::memcpy(dst + soa.c.size() * sizeof(float), soa.half_norm.data(),
                 soa.half_norm.size() * sizeof(float));
     m_centroids_dirty = true;
-    for (std::size_t s0 = 0; s0 < n; s0 += m_slice_points) {
-        const std::size_t sn = std::min(m_slice_points, n - s0);
+    // Submits bounded by pairs (points x k), so one call never queues long GPU work ahead of a frame.
+    const auto by_pairs = static_cast<std::size_t>(std::max<std::uint64_t>(1024, m_pairs_per_submit / soa.k));
+    const std::size_t slice = std::min(m_slice_points, by_pairs);
+    for (std::size_t s0 = 0; s0 < n; s0 += slice) {
+        const std::size_t sn = std::min(slice, n - s0);
         if (Status s = run_slice(points + s0 * splatcore::kSh1Dims, sn, soa.k, soa.stride); !s.ok()) return s;
         m_labels_readback.invalidate();
         const auto* out = static_cast<const std::uint32_t*>(m_labels_readback.mapped());
@@ -237,11 +247,20 @@ Status PaletteAssigner::run_slice(const float* points, std::size_t n, std::uint3
     submit_info.commandBufferInfoCount = 1;
     submit_info.pCommandBufferInfos = &cmd_info;
     vkResetFences(device, 1, &m_fence);
-    if (vkQueueSubmit2(m_context->queue(), 1, &submit_info, m_fence) != VK_SUCCESS) {
+    VkResult submitted = VK_SUCCESS;
+    {
+        const std::lock_guard<std::mutex> lock(m_context->queue_mutex());
+        submitted = vkQueueSubmit2(m_context->queue(), 1, &submit_info, m_fence);
+    }
+    if (submitted != VK_SUCCESS) {
         return Status::failure("palette assigner: submit failed");
     }
-    if (vkWaitForFences(device, 1, &m_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
-        return Status::failure("palette assigner: fence wait failed (device lost?)");
+    // A submit carries ~50 ms of work: 5 s means something is wrong (hang, device lost). The caller
+    // then stops using the GPU; the fence is waited out before anything is reused or destroyed.
+    const VkResult waited = vkWaitForFences(device, 1, &m_fence, VK_TRUE, 5'000'000'000ull);
+    if (waited != VK_SUCCESS) {
+        if (waited == VK_TIMEOUT) vkWaitForFences(device, 1, &m_fence, VK_TRUE, UINT64_MAX);
+        return Status::failure("palette assigner: fence wait failed or timed out");
     }
     std::uint64_t stamps[2] = {};
     if (vkGetQueryPoolResults(device, m_queries, 0, 2, sizeof(stamps), stamps, sizeof(std::uint64_t),
@@ -255,6 +274,107 @@ Status PaletteAssigner::run_slice(const float* points, std::size_t n, std::uint3
 splatcore::PaletteAssigner PaletteAssigner::as_assigner() {
     return [this](const float* points, std::size_t n, const splatcore::CentroidSoa& soa,
                   std::uint16_t* labels) { return assign(points, n, soa, labels).ok(); };
+}
+
+Status PaletteAssigner::verify() {
+    std::mt19937 rng(11);
+    std::normal_distribution<float> normal(0.0f, 0.05f);
+    const std::size_t n = 4096;
+    const auto quantize = [&]() { return std::round(normal(rng) * 127.0f) / 127.0f; };  // snorm8 steps: ties
+    std::vector<float> points(n * splatcore::kSh1Dims), base(200 * splatcore::kSh1Dims);
+    for (float& v : points) v = quantize();
+    for (float& v : base) v = quantize();
+    std::vector<float> centroids(base);
+    centroids.insert(centroids.end(), base.begin(), base.end());               // every entry twice
+    centroids.resize(centroids.size() + 3 * splatcore::kSh1Dims, 0.0f);        // zero entries; k = 403
+    std::copy_n(centroids.begin(), 50 * splatcore::kSh1Dims, points.begin());  // points on entries
+    const auto k = static_cast<std::uint32_t>(centroids.size() / splatcore::kSh1Dims);
+    if (k > m_max_k) return Status::failure("palette assigner: verify needs k " + std::to_string(k));
+    std::vector<std::uint16_t> cpu(n), gpu(n);
+    splatcore::assign_nearest(points.data(), n, centroids.data(), k, cpu.data(), nullptr, 1);
+    splatcore::CentroidSoa soa;
+    splatcore::fill_centroid_soa(soa, centroids.data(), k);
+    if (Status s = assign(points.data(), n, soa, gpu.data()); !s.ok()) return s;
+    std::size_t differ = 0;
+    for (std::size_t i = 0; i < n; ++i) differ += cpu[i] != gpu[i];
+    if (differ != 0) {
+        return Status::failure("palette assigner: " + std::to_string(differ) + " of " + std::to_string(n) +
+                               " labels differ from the CPU kernel");
+    }
+    return Status::success();
+}
+
+void PaletteAssignService::attach(Context* context) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_assigner.reset();
+    m_context = context;
+    m_disabled = false;
+    m_note = context != nullptr ? "" : "no GPU context";
+}
+
+void PaletteAssignService::detach(const Context* context) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    if (context != m_context) return;
+    m_assigner.reset();
+    m_context = nullptr;
+    m_note = "no GPU context";
+}
+
+splatcore::PaletteAssigner PaletteAssignService::hook() {
+    return [this](const float* points, std::size_t n, const splatcore::CentroidSoa& soa,
+                  std::uint16_t* labels) { return assign(points, n, soa, labels); };
+}
+
+void PaletteAssignService::reset_counters() {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_gpu_calls = 0;
+    m_declined = 0;
+}
+
+std::uint64_t PaletteAssignService::gpu_calls() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_gpu_calls;
+}
+
+std::uint64_t PaletteAssignService::declined_calls() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_declined;
+}
+
+std::string PaletteAssignService::note() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_note;
+}
+
+bool PaletteAssignService::assign(const float* points, std::size_t n, const splatcore::CentroidSoa& soa,
+                                  std::uint16_t* labels) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_context == nullptr || m_disabled) {
+        ++m_declined;
+        return false;
+    }
+    if (!m_assigner) {
+        auto assigner = std::make_unique<PaletteAssigner>();
+        // 128 Ki points per slice: ~4.7 MB of points on the GPU, the same staged, 0.5 MB of labels.
+        Status s = assigner->init(*m_context, 131072, splatcore::kMaxPaletteSize);
+        if (s.ok()) s = assigner->verify();
+        if (!s.ok()) {
+            m_disabled = true;
+            m_note = s.error();
+            ++m_declined;
+            return false;
+        }
+        m_assigner = std::move(assigner);
+    }
+    if (Status s = m_assigner->assign(points, n, soa, labels); !s.ok()) {
+        m_disabled = true;
+        m_note = s.error();
+        m_assigner.reset();
+        ++m_declined;
+        return false;
+    }
+    ++m_gpu_calls;
+    return true;
 }
 
 }  // namespace splatrender

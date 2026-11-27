@@ -78,6 +78,9 @@ struct ImportOptions {
     // During palette training: the share done, 0..1 (PaletteParams::progress); return false to
     // cancel (the import then fails with "import cancelled"). Null = never cancel.
     std::function<bool(double)> palette_progress;
+    // External assignment kernel for the palette training (PaletteParams::assigner): the hosts pass
+    // the GPU pass (splatrender::PaletteAssignService). Null = the CPU kernel.
+    PaletteAssigner palette_assigner;
 };
 
 struct ImportReport {

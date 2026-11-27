@@ -415,6 +415,19 @@ TEST(Palette, ExternalAssignerFollowingTheDocumentedScoreGivesTheCpuPalette) {
     EXPECT_EQ(calls, external.value().stats.updates + 16u);  // every batch, then 16 final slices
     EXPECT_EQ(points_seen, 3u * cloud.count + cloud.count);
 
+    // An assigner that stops partway (a host detaching the GPU mid-import): the CPU kernel takes over
+    // call by call and the palette is still the CPU's.
+    const PaletteAssigner full = params.assigner;
+    std::size_t taken = 0;
+    params.assigner = [&](const float* x, std::size_t n, const CentroidSoa& soa, std::uint16_t* labels) {
+        return ++taken <= 7 && full(x, n, soa, labels);
+    };
+    const Result<Sh1Palette> partial = train_sh1_palette(cloud, params);
+    ASSERT_TRUE(partial);
+    EXPECT_GT(taken, 7u);
+    EXPECT_EQ(partial.value().centroids, cpu.value().centroids);
+    EXPECT_EQ(partial.value().labels, cpu.value().labels);
+
     params.assigner = [](const float*, std::size_t, const CentroidSoa&, std::uint16_t*) { return false; };
     const Result<Sh1Palette> declined = train_sh1_palette(cloud, params);
     ASSERT_TRUE(declined);

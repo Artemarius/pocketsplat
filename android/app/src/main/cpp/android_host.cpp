@@ -194,6 +194,7 @@ splatcore::Status AndroidHost::init() {
     splatcore::Status s = m_context.init(info);
     if (!s.ok()) return s;
     m_context_ready = true;
+    palette_assign_service().attach(&m_context);
     s = m_ring.init(m_context);
     if (s.ok()) s = m_timer.init(m_context);
     if (!s.ok()) return s;
@@ -1034,8 +1035,9 @@ std::string AndroidHost::stop_bench() {
 
 void AndroidHost::destroy() {
     if (!m_context_ready) return;
-    m_bench_active = false;  // recording (if any) is dropped, not flushed
-    stop_trace();            // the trace is flushed: its rows were sampled as they happened
+    palette_assign_service().detach(&m_context);  // waits for an import's GPU call in progress
+    m_bench_active = false;                       // recording (if any) is dropped, not flushed
+    stop_trace();  // the trace is flushed: its rows were sampled as they happened
     if (m_thermal != nullptr) {
         AThermal_releaseManager(m_thermal);
         m_thermal = nullptr;

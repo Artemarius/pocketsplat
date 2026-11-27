@@ -205,7 +205,9 @@ splatcore::Status Context::init(const ContextCreateInfo& info) {
 }
 
 void Context::wait_idle() const {
-    if (m_device != VK_NULL_HANDLE) vkDeviceWaitIdle(m_device);
+    if (m_device == VK_NULL_HANDLE) return;
+    const std::lock_guard<std::mutex> lock(m_queue_mutex);
+    vkDeviceWaitIdle(m_device);
 }
 
 void Context::destroy() {

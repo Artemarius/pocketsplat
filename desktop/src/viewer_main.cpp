@@ -39,6 +39,7 @@
 #include "splatcore/pack.h"
 #include "splatcore/scene_import.h"
 #include "splatcore/scene_load.h"
+#include "splatrender/palette_assigner.h"
 #include "splatrender/splat_renderer.h"
 #include "splatrender/vk_context.h"
 #include "splatrender/vk_frame.h"
@@ -103,6 +104,10 @@ fs::path cache_path_for(const fs::path& source, const fs::path& cache_dir) {
     std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(hash));
     return cache_dir / (platform::utf8_from_path(source.stem()) + "-" + hex + ".pspk");
 }
+
+// The GPU palette assigner for imports (Phase 10): the window's Context is attached while it lives;
+// the loader thread's import uses it, or the CPU kernel when it is detached or failed its check.
+splatrender::PaletteAssignService g_palette_gpu;
 
 // Everything the GPU upload needs, prepared off the UI thread.
 struct LoadedScene {
@@ -186,6 +191,8 @@ private:
                     set_stage(index < std::size(kNames) ? kNames[index] : "Importing");
                     return true;
                 };
+                g_palette_gpu.reset_counters();
+                options.palette_assigner = g_palette_gpu.hook();
                 options.palette_progress = [this](double share) {
                     set_stage(
                         ("Training SH palette " + std::to_string(static_cast<int>(share * 100.0)) + " %")
@@ -199,7 +206,8 @@ private:
                              with_thousands(report.value().count) + " splats (cleaned, SH " +
                              std::to_string(report.value().sh_degree) +
                              (report.value().palette_count > 0
-                                  ? ", palette of " + with_thousands(report.value().palette_count)
+                                  ? ", palette of " + with_thousands(report.value().palette_count) +
+                                        (g_palette_gpu.gpu_calls() > 0 ? " (GPU)" : "")
                                   : std::string()) +
                              ")";
             }
@@ -427,9 +435,12 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    g_palette_gpu.attach(&context);
+
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     if (glfwCreateWindowSurface(context.instance(), window, nullptr, &surface) != VK_SUCCESS) {
         platform::show_error(kAppTitle, "Vulkan could not draw into the window (surface creation failed).");
+        g_palette_gpu.detach(&context);
         context.destroy();
         glfwDestroyWindow(window);
         glfwTerminate();
@@ -788,6 +799,7 @@ int main(int argc, char** argv) {
         if (has_scene && splats.wants_frame()) g_input.pending_frames = std::max(g_input.pending_frames, 1);
     }
 
+    g_palette_gpu.detach(&context);  // a running import finishes its palette on the CPU
     context.wait_idle();
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplGlfw_Shutdown();

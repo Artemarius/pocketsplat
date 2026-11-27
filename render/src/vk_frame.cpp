@@ -97,7 +97,12 @@ splatcore::Status FrameRing::submit(VkSemaphore render_finished) {
     submit_info.pCommandBufferInfos = &cmd_info;
     submit_info.signalSemaphoreInfoCount = offscreen ? 1 : 2;
     submit_info.pSignalSemaphoreInfos = offscreen ? &signals[1] : signals;
-    if (vkQueueSubmit2(m_context->queue(), 1, &submit_info, VK_NULL_HANDLE) != VK_SUCCESS) {
+    VkResult submitted = VK_SUCCESS;
+    {
+        const std::lock_guard<std::mutex> lock(m_context->queue_mutex());
+        submitted = vkQueueSubmit2(m_context->queue(), 1, &submit_info, VK_NULL_HANDLE);
+    }
+    if (submitted != VK_SUCCESS) {
         return Status::failure("vkQueueSubmit2 failed");
     }
     frame.submitted_value = m_next_value++;

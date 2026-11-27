@@ -172,6 +172,7 @@ VkResult Swapchain::present(VkQueue queue, std::uint32_t image_index) {
     info.swapchainCount = 1;
     info.pSwapchains = &m_swapchain;
     info.pImageIndices = &image_index;
+    const std::lock_guard<std::mutex> lock(m_context->queue_mutex());
     return vkQueuePresentKHR(queue, &info);
 }
 

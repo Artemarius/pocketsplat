@@ -20,6 +20,15 @@
 #include "splatcore/scene_import.h"
 #include "splatcore/scene_load.h"
 
+namespace {}  // namespace
+
+namespace pocketsplat {
+splatrender::PaletteAssignService& palette_assign_service() {
+    static splatrender::PaletteAssignService service;
+    return service;
+}
+}  // namespace pocketsplat
+
 namespace {
 
 pocketsplat::AndroidHost* host_of(jlong handle) {
@@ -275,6 +284,8 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
     options.sh1_palette = sh1_palette < 0   ? splatcore::kSh1PaletteByCount
                           : sh1_palette > 0 ? static_cast<std::uint32_t>(sh1_palette)
                                             : 0u;
+    pocketsplat::palette_assign_service().reset_counters();
+    options.palette_assigner = pocketsplat::palette_assign_service().hook();
     options.palette_progress = [](double share) {
         g_import_share.store(static_cast<float>(share));
         return !g_import_cancel.load();
@@ -320,6 +331,12 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
             "import palette: %u entries, e-means %u epochs, mse %.6g, dead %u, train %.0f ms, "
             "train + assign %.0f ms",
             report.value().palette_count, p.epochs_run, p.mse, p.dead, p.train_ms, p.wall_ms);
+        const splatrender::PaletteAssignService& gpu = pocketsplat::palette_assign_service();
+        const std::string note = gpu.note();
+        __android_log_print(
+            ANDROID_LOG_INFO, "PocketSplat", "import palette gpu: %llu calls on the GPU, %llu on the CPU%s%s",
+            static_cast<unsigned long long>(gpu.gpu_calls()),
+            static_cast<unsigned long long>(gpu.declined_calls()), note.empty() ? "" : " - ", note.c_str());
     }
     return env->NewStringUTF("");
 }

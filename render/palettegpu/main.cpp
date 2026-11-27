@@ -8,13 +8,17 @@
 //       The final assignment of every vector against K entries sampled from the data: CPU and GPU
 //       wall time, GPU time, and how many labels differ.
 //   palettegpu <vectors.sh1> --mode train --k K [--epochs 3] [--seed 1] [--threads 0] [--gpu-only]
-//       e-means training with the CPU kernel, then with the GPU assigner (batches and final
-//       assignment): wall times, the GPU's submits and time, and whether centroids and labels are
-//       bit-identical.
-// Common: --kernel direct|tiled|vec4|lanes (default direct), --tile N (tiled: centroids per shared-memory
-// tile, default 256), --workgroup N (default 64), --gpu NAME (substring), --validation. .sh1 files come from
-// `palettebench <scene> --write-sh1` (layout in tools/palettebench/main.cpp). Timings on the dev laptop are
-// indicative only; the deciding numbers come from the S24 Ultra.
+//       e-means training with the GPU assigner (batches and final assignment), then with the CPU
+//       kernel (skipped with --gpu-only): wall times, the GPU's submits and time, and whether
+//       centroids and labels are bit-identical.
+//   palettegpu --import <scene.ply|.spz> <out.pspk> [--budget N] [--cpu]
+//       The hosts' import (splatcore::import_scene, palette size by count) with the GPU assigner
+//       service, or without it (--cpu): times, GPU/CPU calls; the packs must be byte-identical.
+// Common: --kernel direct|tiled|vec4|lanes|fast (fast: no `precise`, not bit-identical) (default direct),
+// --tile N (tiled: centroids per shared-memory tile, default 256), --workgroup N (default 64), --gpu NAME
+// (substring), --validation. .sh1 files come from `palettebench <scene> --write-sh1` (layout in
+// tools/palettebench/main.cpp). Timings on the dev laptop are indicative only; the deciding numbers come from
+// the S24 Ultra.
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +32,7 @@
 #include <vector>
 
 #include "splatcore/palette.h"
+#include "splatcore/scene_import.h"
 #include "splatrender/palette_assigner.h"
 #include "splatrender/vk_context.h"
 
@@ -111,7 +116,9 @@ int self_test(splatrender::PaletteAssigner& gpu) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string input, mode = "final", gpu_name;
+    std::string input, mode = "final", gpu_name, import_src, import_dst;
+    std::size_t budget = 1000000;
+    bool import_cpu = false;
     std::uint32_t k = 16384, epochs = 3, threads = 0, workgroup = 64, repeat = 1, tile = 256;
     splatrender::PaletteKernel kernel = splatrender::PaletteKernel::direct;
     std::uint64_t seed = 1;
@@ -121,6 +128,13 @@ int main(int argc, char** argv) {
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--self-test")
             selftest = true;
+        else if (a == "--import") {
+            import_src = next();
+            import_dst = next();
+        } else if (a == "--budget")
+            budget = static_cast<std::size_t>(std::stoull(next()));
+        else if (a == "--cpu")
+            import_cpu = true;
         else if (a == "--gpu-only")
             gpu_only = true;
         else if (a == "--validation")
@@ -140,6 +154,7 @@ int main(int argc, char** argv) {
             kernel = v == "tiled"   ? splatrender::PaletteKernel::tiled
                      : v == "vec4"  ? splatrender::PaletteKernel::vec4
                      : v == "lanes" ? splatrender::PaletteKernel::lanes
+                     : v == "fast"  ? splatrender::PaletteKernel::fast
                                     : splatrender::PaletteKernel::direct;
         } else if (a == "--tile")
             tile = static_cast<std::uint32_t>(std::stoul(next()));
@@ -167,6 +182,36 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("device: %s\n", context.device_name());
+
+    if (!import_src.empty()) {
+        // The hosts' path: import_scene with the palette size rule and PaletteAssignService's hook
+        // (attach, verify, short submits); --cpu imports without it for comparison.
+        splatrender::PaletteAssignService service;
+        service.attach(&context);
+        splatcore::ImportOptions options;
+        options.max_splats = budget;
+        options.sh1_palette = splatcore::kSh1PaletteByCount;
+        if (!import_cpu) options.palette_assigner = service.hook();
+        const auto t0 = Clock::now();
+        splatcore::Result<splatcore::ImportReport> report =
+            splatcore::import_scene(import_src, import_dst, options);
+        const double ms = ms_since(t0);
+        const std::string note = service.note();
+        service.detach(&context);
+        if (!report) {
+            std::fprintf(stderr, "palettegpu: %s\n", report.error().c_str());
+            return 1;
+        }
+        const splatcore::PaletteStats& ps = report.value().palette;
+        std::printf(
+            "import,%s,splats %u,palette %u,total_ms %.0f,palette_train_ms %.0f,palette_wall_ms %.0f,"
+            "gpu_calls %llu,cpu_calls %llu,mse %.9g%s%s\n",
+            import_cpu ? "cpu" : "gpu", report.value().count, report.value().palette_count, ms, ps.train_ms,
+            ps.wall_ms, static_cast<unsigned long long>(service.gpu_calls()),
+            static_cast<unsigned long long>(service.declined_calls()), ps.mse, note.empty() ? "" : ",note ",
+            note.c_str());
+        return 0;
+    }
 
     if (selftest) {
         splatrender::PaletteAssigner gpu;
@@ -200,6 +245,7 @@ int main(int argc, char** argv) {
                 kernel == splatrender::PaletteKernel::tiled   ? "tiled"
                 : kernel == splatrender::PaletteKernel::vec4  ? "vec4"
                 : kernel == splatrender::PaletteKernel::lanes ? "lanes"
+                : kernel == splatrender::PaletteKernel::fast  ? "fast"
                                                               : "direct",
                 tile, workgroup, gpu.slice_points());
 

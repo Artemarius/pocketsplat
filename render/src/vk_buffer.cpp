@@ -113,8 +113,12 @@ splatcore::Status create_device_buffer(Context& context, const void* data, VkDev
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
     submit_info.commandBufferInfoCount = 1;
     submit_info.pCommandBufferInfos = &cmd_info;
-    const VkResult result = vkQueueSubmit2(context.queue(), 1, &submit_info, VK_NULL_HANDLE);
-    vkQueueWaitIdle(context.queue());
+    VkResult result = VK_SUCCESS;
+    {
+        const std::lock_guard<std::mutex> lock(context.queue_mutex());
+        result = vkQueueSubmit2(context.queue(), 1, &submit_info, VK_NULL_HANDLE);
+        vkQueueWaitIdle(context.queue());
+    }
     vkDestroyCommandPool(context.device(), pool, nullptr);
     if (result != VK_SUCCESS) return Status::failure("staging copy submit failed");
     return Status::success();

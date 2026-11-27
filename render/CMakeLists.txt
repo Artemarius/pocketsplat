@@ -27,7 +27,8 @@ pocketsplat_embed_shaders(splatrender
     shaders/palette_assign.comp
     shaders/palette_assign_tiled.comp
     shaders/palette_assign_vec4.comp
-    shaders/palette_assign_lanes.comp)
+    shaders/palette_assign_lanes.comp
+    shaders/palette_assign_fast.comp)
 
 # Standalone sort correctness test + benchmark (ADR-0004). Needs a GPU; registered with ctest so
 # sort changes cannot merge silently on the dev machine.
