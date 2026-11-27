@@ -207,6 +207,13 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
 - `palette-size-gatec-<device>-<hash>-<date>.csv` — the `palette-gatec` columns (`run` 1: k 4,096 first, `run` 2: k 16,384 first) for stump packs
   from `splatconv import` with 4,096 (`pal4096`) and 16,384 (`pal16384`) entries, at the default
   1 M budget and at all 4.05 M splats; `build` is the installed APK's.
+- `palette-gpu-assign-<device>-<hash>-<date>.csv` — SH1 palette assignment on the GPU, Phase 10
+  (`render/palettegpu` over adb; `docs/sh1-palette-research.md` §6, Phase 10: GPU assignment): one row per
+  measurement - `kernel` (direct / tiled / vec4 / lanes), `tile`, `workgroup`, `mode` final (assignment of
+  every vector against k entries sampled from the data, CPU 8 threads vs GPU, `labels_differ`) or train
+  (e-means-3 with the GPU assigner: wall and training ms, assigner calls / submits / wall / GPU ms, MSE; with a
+  CPU reference `centroids_identical` and `labels_differ`), thermal status and skin before. `build` is the
+  palettegpu build of that session; the file holds four sessions.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
@@ -824,6 +831,8 @@ second driver and give the S24U runs their shape.
 ## Negative results log
 | Date | What was tried | Result | Diagnosis |
 |---|---|---|---|
+| 2026-11-27 | SH1 palette assignment on the Adreno 750 with shared-memory tiles of 256 / 128 centroids (`palette_assign_tiled.comp`, S36) | Bit-identical, but slower than reading the centroids straight from the storage buffer: hornedlizard k 16,384 final assignment 1.69 s (tile 256) and 1.47 s (128) against 1.31 s, ABBA; stump training 43.0 s against 34.8 s | In the direct kernel every invocation of a wave reads the same centroid address: a uniform load the cache already broadcasts. Staging adds two barriers and shared-memory traffic per tile and saves nothing |
+| 2026-11-27 | Fewer load instructions (vec4: four centroids per load), four independent best-trackers (lanes), workgroups 128 and 256, for the same 750 kernel (S36) | All 1.308–1.315 s against the direct kernel's 1.309 s (hornedlizard k 16,384, ABBA); all bit-identical. On the RTX 3060 vec4 and lanes are 1.6× faster than direct (113 vs 183 ms) | The 750's compiler evidently emits equivalent code for the three shapes; the limit is neither the load count nor the compare chain. At ~9.6 G pairs/s it runs a few percent of its fp32 peak with `precise` (no fused multiply-add, needed for bit-identity); the GPU clock during these short headless runs was not recorded |
 | 2026-11-24 | Home view further out (owner: "step away a bit") by moving the chosen eye back along its ray, × 1.3 / 1.6 / 2.0 (S33, desktop renders at the phone's portrait frame) | Better on bicycle, counter and stump; beetle gets a pole in front of the car, truck a sign, drjohnson goes through a wall into the next room at × 1.3 | The eye's score checked the line of sight at its own distance only. Any step back has to be a candidate the score sees |
 | 2026-11-24 | Candidate eyes beyond the full distance (× 1.3, 1.6) and "the farthest candidate within 15 % / 30 % of the best score" (S33, with the portrait frame) | Truck opens on a 22–35 m overview from outside the capture, full of floaters; at 30 % drjohnson opens in the next room | Truck's good view is its closest candidate (0.18 × 21.7 m); its far ones score nearly as well on fine detail. The portrait frame alone was kept (owner: stump and truck fine) |
 | 2026-11-23 | `dumpsys meminfo` to show the SH 1 palette's memory saving (12 MB per 1 M splats) on the S24U and S25U | `GL mtrack` identical to the kilobyte for palette, direct SH 1 and SH 0 on the S25U (170,976 KB at 1 M); TOTAL PSS within 0.2 % at 4 M | The renderer allocates with VMA's defaults: the per-splat buffers are sub-allocated from shared large blocks, and the driver accounts whole blocks. A 12–48 MB change does not change the block count at these sizes. The saving is reported from the buffer sizes instead; an allocation-level measure would need VMA statistics in the bench CSV |

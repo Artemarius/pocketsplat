@@ -501,6 +501,40 @@ up to 1 M imported splats, 4,096 above (ADR-0017 amendment); a 1 M import on the
 instead of 5.6 s. Write-up and figures:
 [palette-size.md](palette-size.md).
 
+### Phase 10: palette assignment on the GPU (2026-11-27)
+
+`splatcore::PaletteParams::assigner` lets an external kernel label the e-means batches and the final
+assignment; `splatrender::PaletteAssigner` is that kernel as a Vulkan compute pass
+(`render/shaders/palette_assign*.comp`), measured headless with `render/palettegpu`. Not yet used by
+the app or the viewer.
+
+* **Bit-identical to the CPU on both GPUs.** The shader scores exactly as the CPU kernel: the CPU's
+  half norms are uploaded, the dot product is the same tree of `precise` multiplies and adds (no
+  fused multiply-add), entries are scanned in order with strictly smaller winning. The self-test
+  (duplicate entries, zero vectors, points on entries, snorm8-quantized data, k = 1 and 13; ctest
+  `gpu_palette_assign_identity`) finds no differing label on the RTX 3060 or the Adreno 750, and a
+  full e-means-3 training at k 16,384 gives the CPU's centroids and labels bit for bit on both
+  (hornedlizard; stump: the same MSE to nine digits). The plan's question whether bit-identity still
+  matters does not arise: phones and desktop keep training the same palettes.
+* **S24 Ultra** (deciding; `benchmarks/palette-gpu-assign-s24u-f7bf2cf-2026-11-27.csv`, on battery):
+
+  | | CPU, 8 threads | GPU | |
+  |---|---|---|---|
+  | hornedlizard 0.76 M, final assignment k 16,384 | 3.2–3.9 s | 1.31 s | 2.6× |
+  | hornedlizard, e-means-3 training k 16,384 | 16.2–18.0 s | 8.3–9.1 s | ~2× |
+  | stump 4.05 M, training k 16,384 | 96.2 s | 32.9–34.8 s | 2.8× |
+  | stump, training k 4,096 | 20.8 s | 12.2–13.1 s | 1.7× |
+
+  The 750 labels ~9.6 G pairs/s whatever the kernel's shape (direct, vec4, lanes, workgroup
+  64–256: 1.308–1.315 s); shared-memory tiles are slower (negative results log). On the RTX the
+  vec4 / lanes kernels are 1.6× faster than direct (hornedlizard training 38.5 s CPU → 1.2 s).
+* Remaining host cost per call (submit, copies, fence) is ~0.6–1 ms; e-means-3 makes 388–577 calls.
+* Before the app can use it: `volk` loads device functions globally, so a second `Context` next to
+  the renderer's is not safe in one process; the import has to run on the renderer's device and
+  queue (submits synchronised with the render thread) or the loader has to move to per-device
+  function tables. At the 1 M default with 16,384 entries the palette stage would drop from 23 s to
+  an estimated ~10 s on the S24U.
+
 ## 7. Negative results
 
 * **`dumpsys meminfo` as the palette's memory measure** (2026-11-23, S31): on the S25U `GL mtrack`
