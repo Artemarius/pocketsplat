@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "palette_assign_comp.spv.h"
+#include "palette_assign_tiled_comp.spv.h"
 
 namespace splatrender {
 namespace {
@@ -39,7 +40,7 @@ void memory_barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 src_stage, VkAcce
 }  // namespace
 
 Status PaletteAssigner::init(Context& context, std::size_t max_points, std::uint32_t max_k,
-                             std::uint32_t workgroup_size) {
+                             std::uint32_t workgroup_size, PaletteKernel kernel, std::uint32_t tile) {
     destroy();
     if (max_points == 0 || max_k == 0 || max_k > splatcore::kMaxPaletteSize || workgroup_size == 0) {
         return Status::failure("palette assigner: bad capacity");
@@ -87,7 +88,14 @@ Status PaletteAssigner::init(Context& context, std::size_t max_points, std::uint
 
     const std::array set_layouts = {m_layout.handle()};
     ComputePipelineCreateInfo info;
-    info.spirv = std::span(k_palette_assign_comp_spv);
+    const std::array tile_constant = {tile};
+    if (kernel == PaletteKernel::tiled) {
+        if (tile == 0) return Status::failure("palette assigner: bad tile");
+        info.spirv = std::span(k_palette_assign_tiled_comp_spv);
+        info.constants = tile_constant;
+    } else {
+        info.spirv = std::span(k_palette_assign_comp_spv);
+    }
     info.push_constant_bytes = sizeof(Push);
     info.set_layouts = set_layouts;
     info.workgroup_size = workgroup_size;

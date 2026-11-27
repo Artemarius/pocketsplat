@@ -14,6 +14,10 @@
 
 namespace splatrender {
 
+// direct: centroids read from the storage buffer by every invocation (palette_assign.comp);
+// tiled: the workgroup stages `tile` centroids in shared memory per step (palette_assign_tiled.comp).
+enum class PaletteKernel { direct, tiled };
+
 // SH1 palette assignment on the GPU (Phase 10; shaders/palette_assign.comp): the nearest palette
 // entry of each point, scored exactly as splatcore's CPU kernel scores it, so the labels - and a
 // palette trained with them - can equal the CPU's bit for bit (checked by tools, not assumed).
@@ -29,7 +33,8 @@ public:
 
     // max_points: points per slice (clamped to the storage-buffer range); max_k: palette entries.
     splatcore::Status init(Context& context, std::size_t max_points, std::uint32_t max_k,
-                           std::uint32_t workgroup_size = 64);
+                           std::uint32_t workgroup_size = 64, PaletteKernel kernel = PaletteKernel::direct,
+                           std::uint32_t tile = 256);
     void destroy();
 
     // Labels n points (kSh1Dims floats each) against soa (soa.k <= max_k). Blocks until done.

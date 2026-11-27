@@ -11,7 +11,8 @@
 //       e-means training with the CPU kernel, then with the GPU assigner (batches and final
 //       assignment): wall times, the GPU's submits and time, and whether centroids and labels are
 //       bit-identical.
-// Common: --workgroup N (default 64), --gpu NAME (substring), --validation.
+// Common: --kernel direct|tiled (default direct), --tile N (tiled: centroids per shared-memory tile,
+// default 256), --workgroup N (default 64), --gpu NAME (substring), --validation.
 // .sh1 files come from `palettebench <scene> --write-sh1` (layout in tools/palettebench/main.cpp).
 // Timings on the dev laptop are indicative only; the deciding numbers come from the S24 Ultra.
 
@@ -111,7 +112,8 @@ int self_test(splatrender::PaletteAssigner& gpu) {
 
 int main(int argc, char** argv) {
     std::string input, mode = "final", gpu_name;
-    std::uint32_t k = 16384, epochs = 3, threads = 0, workgroup = 64, repeat = 1;
+    std::uint32_t k = 16384, epochs = 3, threads = 0, workgroup = 64, repeat = 1, tile = 256;
+    splatrender::PaletteKernel kernel = splatrender::PaletteKernel::direct;
     std::uint64_t seed = 1;
     bool validation = false, selftest = false, gpu_only = false;
     for (int i = 1; i < argc; ++i) {
@@ -133,6 +135,11 @@ int main(int argc, char** argv) {
             seed = std::stoull(next());
         else if (a == "--threads")
             threads = static_cast<std::uint32_t>(std::stoul(next()));
+        else if (a == "--kernel")
+            kernel =
+                next() == "tiled" ? splatrender::PaletteKernel::tiled : splatrender::PaletteKernel::direct;
+        else if (a == "--tile")
+            tile = static_cast<std::uint32_t>(std::stoul(next()));
         else if (a == "--workgroup")
             workgroup = static_cast<std::uint32_t>(std::stoul(next()));
         else if (a == "--repeat")
@@ -160,7 +167,7 @@ int main(int argc, char** argv) {
 
     if (selftest) {
         splatrender::PaletteAssigner gpu;
-        if (splatcore::Status s = gpu.init(context, 100000, 4096, workgroup); !s.ok()) {
+        if (splatcore::Status s = gpu.init(context, 100000, 4096, workgroup, kernel, tile); !s.ok()) {
             std::fprintf(stderr, "palettegpu: %s\n", s.error().c_str());
             return 1;
         }
@@ -182,11 +189,13 @@ int main(int argc, char** argv) {
     }
     const std::size_t n = points.size() / kD;
     splatrender::PaletteAssigner gpu;
-    if (splatcore::Status s = gpu.init(context, n, k, workgroup); !s.ok()) {
+    if (splatcore::Status s = gpu.init(context, n, k, workgroup, kernel, tile); !s.ok()) {
         std::fprintf(stderr, "palettegpu: %s\n", s.error().c_str());
         return 1;
     }
-    std::printf("points %zu, k %u, workgroup %u, slice %zu points\n", n, k, workgroup, gpu.slice_points());
+    std::printf("points %zu, k %u, kernel %s, tile %u, workgroup %u, slice %zu points\n", n, k,
+                kernel == splatrender::PaletteKernel::tiled ? "tiled" : "direct", tile, workgroup,
+                gpu.slice_points());
 
     if (mode == "final") {
         std::mt19937_64 rng(seed);

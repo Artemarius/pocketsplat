@@ -24,7 +24,8 @@ pocketsplat_embed_shaders(splatrender
     shaders/radix_downsweep.comp
     shaders/radix_downsweep_mask.comp
     shaders/radix_downsweep_staged.comp
-    shaders/palette_assign.comp)
+    shaders/palette_assign.comp
+    shaders/palette_assign_tiled.comp)
 
 # Standalone sort correctness test + benchmark (ADR-0004). Needs a GPU; registered with ctest so
 # sort changes cannot merge silently on the dev machine.
