@@ -7,7 +7,7 @@
 //   palettegpu <vectors.sh1> --mode final --k K [--repeat R]
 //       The final assignment of every vector against K entries sampled from the data: CPU and GPU
 //       wall time, GPU time, and how many labels differ.
-//   palettegpu <vectors.sh1> --mode train --k K [--epochs 3] [--seed 1] [--threads 0]
+//   palettegpu <vectors.sh1> --mode train --k K [--epochs 3] [--seed 1] [--threads 0] [--gpu-only]
 //       e-means training with the CPU kernel, then with the GPU assigner (batches and final
 //       assignment): wall times, the GPU's submits and time, and whether centroids and labels are
 //       bit-identical.
@@ -113,12 +113,14 @@ int main(int argc, char** argv) {
     std::string input, mode = "final", gpu_name;
     std::uint32_t k = 16384, epochs = 3, threads = 0, workgroup = 64, repeat = 1;
     std::uint64_t seed = 1;
-    bool validation = false, selftest = false;
+    bool validation = false, selftest = false, gpu_only = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--self-test")
             selftest = true;
+        else if (a == "--gpu-only")
+            gpu_only = true;
         else if (a == "--validation")
             validation = true;
         else if (a == "--mode")
@@ -219,13 +221,24 @@ int main(int argc, char** argv) {
         params.epochs = epochs;
         params.seed = seed;
         params.threads = threads;
-        auto t0 = Clock::now();
-        splatcore::Result<splatcore::Sh1Palette> cpu = splatcore::train_sh1_palette(points.data(), n, params);
-        const double cpu_ms = ms_since(t0);
+        // GPU first, so a phone runs it from a cool start; --gpu-only skips the CPU reference.
         params.assigner = gpu.as_assigner();
-        t0 = Clock::now();
+        auto t0 = Clock::now();
         splatcore::Result<splatcore::Sh1Palette> dev = splatcore::train_sh1_palette(points.data(), n, params);
         const double dev_ms = ms_since(t0);
+        if (dev && gpu_only) {
+            std::printf(
+                "train,gpu_wall_ms %.1f,gpu_train_ms %.1f,assigner_calls %llu,submits %llu,"
+                "assigner_wall_ms %.1f,assigner_gpu_ms %.1f,mse_gpu %.9g,dead %u\n",
+                dev_ms, dev.value().stats.train_ms, static_cast<unsigned long long>(gpu.calls()),
+                static_cast<unsigned long long>(gpu.submits()), gpu.wall_ms(), gpu.gpu_ms(),
+                dev.value().stats.mse, dev.value().stats.dead);
+            return 0;
+        }
+        params.assigner = nullptr;
+        t0 = Clock::now();
+        splatcore::Result<splatcore::Sh1Palette> cpu = splatcore::train_sh1_palette(points.data(), n, params);
+        const double cpu_ms = ms_since(t0);
         if (!cpu || !dev) {
             std::fprintf(stderr, "palettegpu: training failed\n");
             return 1;
