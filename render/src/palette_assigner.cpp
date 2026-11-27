@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "palette_assign_comp.spv.h"
+#include "palette_assign_lanes_comp.spv.h"
 #include "palette_assign_tiled_comp.spv.h"
 #include "palette_assign_vec4_comp.spv.h"
 
@@ -94,6 +95,8 @@ Status PaletteAssigner::init(Context& context, std::size_t max_points, std::uint
         if (tile == 0) return Status::failure("palette assigner: bad tile");
         info.spirv = std::span(k_palette_assign_tiled_comp_spv);
         info.constants = tile_constant;
+    } else if (kernel == PaletteKernel::lanes) {
+        info.spirv = std::span(k_palette_assign_lanes_comp_spv);
     } else if (kernel == PaletteKernel::vec4) {
         info.spirv = std::span(k_palette_assign_vec4_comp_spv);
     } else {
