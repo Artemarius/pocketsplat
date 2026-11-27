@@ -522,7 +522,7 @@ the app or the viewer.
   |---|---|---|---|
   | hornedlizard 0.76 M, final assignment k 16,384 | 3.2–3.9 s | 1.31 s | 2.6× |
   | hornedlizard, e-means-3 training k 16,384 | 16.2–18.0 s | 8.3–9.1 s | ~2× |
-  | stump 4.05 M, training k 16,384 | 96.2 s | 32.9–34.8 s | 2.8× |
+  | stump 4.05 M, training k 16,384 | 96.2 s | 32.9–40.7 s (direct 34.8, lanes 32.9, vec4 40.7) | 2.4–2.9× |
   | stump, training k 4,096 | 20.8 s | 12.2–13.1 s | 1.7× |
 
   The 750 labels ~9.6 G pairs/s whatever the kernel's shape (direct, vec4, lanes, workgroup
