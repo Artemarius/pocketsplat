@@ -12,3 +12,10 @@ s24u,2683e2f,tiled,64,256,final k16384 tiled (B),final,1,3573.8,1709.8,1685.9,0,
 s24u,2683e2f,direct,64,,final k16384 direct (A),final,1,3406.9,1336.2,1317.5,0,0,36.0,battery,,,,,,,,,,,
 s24u,2683e2f,tiled,64,256,"hornedlizard train k16384 tiled (GPU, then CPU reference)",train,,,10781.0,,0,0,36.0,battery,18000.6,13322.8,8984.6,577,577,8543.6,7662.3,0.000998147528,0.000998147528,1,
 s24u,2683e2f,tiled,64,256,stump train k16384 tiled GPU,train,,,43018.6,,,0,35.9,battery,,,33236.3,388,388,38989.9,38298.7,,0.00097753596,,0
+s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3355.4,1332.0,1309.3,0,0,35.7,battery,,,,,,,,,,,
+s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3639.4,1332.2,1308.3,0,0,35.6,battery,,,,,,,,,,,
+s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3513.2,1328.2,1308.3,0,0,35.6,battery,,,,,,,,,,,
+s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3319.3,1325.7,1309.3,0,0,35.9,battery,,,,,,,,,,,
+s24u,798aab7,vec4,64,,"hornedlizard train k16384 vec4 (GPU, then CPU reference)",train,,,8311.2,,0,0,37.0,battery,16403.8,12110.7,6920.8,577,577,6367.7,5770.6,0.000998147528,0.000998147528,1,
+s24u,798aab7,vec4,64,,stump train k16384 vec4 GPU,train,,,40741.2,,,0,35.9,battery,,,28332.2,388,388,37597.5,36954.8,,0.00097753596,,0
+s24u,798aab7,vec4,64,,stump train k4096 vec4 GPU,train,,,13084.6,,,0,35.9,battery,,,11172.4,760,760,8107.5,7138.4,,0.00138855473,,0
