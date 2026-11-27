@@ -73,8 +73,8 @@ struct PaletteParams {
     // Returning false stops at that point; train_sh1_palette then fails with kPaletteCancelled.
     // Null = never cancel.
     std::function<bool(double)> progress;
-    // e-means batches and the final assignment of every splat use this kernel instead of the CPU's
-    // when set (Lloyd and Hamerly ignore it). Null = the CPU kernel.
+    // When set, e-means batches and the final assignment of every splat (any trainer) use this
+    // kernel instead of the CPU's; Lloyd's and Hamerly's training steps do not. Null = the CPU kernel.
     PaletteAssigner assigner;
 };
 

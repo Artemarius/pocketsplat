@@ -1,30 +1,30 @@
-device,build,kernel,workgroup,tile,step,mode,run,cpu_ms,gpu_wall_ms,gpu_ms,labels_differ,thermal_before,skin_before_c,power,cpu_wall_ms,cpu_train_ms,gpu_train_ms,assigner_calls,submits,assigner_wall_ms,assigner_gpu_ms,mse_cpu,mse_gpu,centroids_identical,dead
-s24u,f7bf2cf,direct,64,,hornedlizard final k16384,final,1,3406.4,1330.2,1309.2,0,0,36.0,battery,,,,,,,,,,,
-s24u,f7bf2cf,direct,64,,hornedlizard final k16384,final,2,3739.9,1364.3,1352.3,0,0,36.0,battery,,,,,,,,,,,
-s24u,f7bf2cf,direct,64,,"hornedlizard train k16384 (GPU, then CPU reference)",train,,,9050.1,,0,0,35.9,battery,16231.9,11997.7,7629.8,577,577,6998.9,6187.5,0.000998147528,0.000998147528,1,
-s24u,f7bf2cf,direct,64,,stump train k16384 GPU,train,,,34820.3,,,0,35.9,battery,,,27202.4,388,388,30965.2,30266.5,,0.00097753596,,0
-s24u,f7bf2cf,direct,64,,stump train k4096 GPU,train,,,12185.8,,,0,35.8,battery,,,10290.4,760,760,8168.2,7255.6,,0.00138855473,,0
-s24u,f7bf2cf,direct,64,,hornedlizard train k4096 GPU,train,,,2903.6,,,0,35.9,battery,,,2517.8,577,577,2105.9,1593.7,,0.0021485945,,6
-s24u,2683e2f,direct,64,,final k16384 direct (A),final,1,3207.8,1331.9,1309.3,0,0,34.5,battery,,,,,,,,,,,
-s24u,2683e2f,tiled,64,256,final k16384 tiled (B),final,1,3797.2,1704.2,1684.5,0,0,35.5,battery,,,,,,,,,,,
-s24u,2683e2f,tiled,64,128,final k16384 tiled 128 (B2),final,1,3658.4,1488.4,1465.3,0,0,35.5,battery,,,,,,,,,,,
-s24u,2683e2f,tiled,64,256,final k16384 tiled (B),final,1,3573.8,1709.8,1685.9,0,0,35.7,battery,,,,,,,,,,,
-s24u,2683e2f,direct,64,,final k16384 direct (A),final,1,3406.9,1336.2,1317.5,0,0,36.0,battery,,,,,,,,,,,
-s24u,2683e2f,tiled,64,256,"hornedlizard train k16384 tiled (GPU, then CPU reference)",train,,,10781.0,,0,0,36.0,battery,18000.6,13322.8,8984.6,577,577,8543.6,7662.3,0.000998147528,0.000998147528,1,
-s24u,2683e2f,tiled,64,256,stump train k16384 tiled GPU,train,,,43018.6,,,0,35.9,battery,,,33236.3,388,388,38989.9,38298.7,,0.00097753596,,0
-s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3355.4,1332.0,1309.3,0,0,35.7,battery,,,,,,,,,,,
-s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3639.4,1332.2,1308.3,0,0,35.6,battery,,,,,,,,,,,
-s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3513.2,1328.2,1308.3,0,0,35.6,battery,,,,,,,,,,,
-s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3319.3,1325.7,1309.3,0,0,35.9,battery,,,,,,,,,,,
-s24u,798aab7,vec4,64,,"hornedlizard train k16384 vec4 (GPU, then CPU reference)",train,,,8311.2,,0,0,37.0,battery,16403.8,12110.7,6920.8,577,577,6367.7,5770.6,0.000998147528,0.000998147528,1,
-s24u,798aab7,vec4,64,,stump train k16384 vec4 GPU,train,,,40741.2,,,0,35.9,battery,,,28332.2,388,388,37597.5,36954.8,,0.00097753596,,0
-s24u,798aab7,vec4,64,,stump train k4096 vec4 GPU,train,,,13084.6,,,0,35.9,battery,,,11172.4,760,760,8107.5,7138.4,,0.00138855473,,0
-s24u,b73f94b,direct,64,,final direct wg64 (A),final,1,3280.0,1326.6,1309.1,0,0,35.2,battery,,,,,,,,,,,
-s24u,b73f94b,lanes,64,,final lanes wg64 (B),final,1,3551.2,1328.8,1308.4,0,0,35.2,battery,,,,,,,,,,,
-s24u,b73f94b,lanes,64,,final lanes wg64 (B),final,1,3271.6,1325.7,1308.3,0,0,35.9,battery,,,,,,,,,,,
-s24u,b73f94b,direct,64,,final direct wg64 (A),final,1,3579.4,1330.3,1309.2,0,0,36.9,battery,,,,,,,,,,,
-s24u,b73f94b,direct,128,,final direct wg128,final,1,3294.5,1328.7,1309.6,0,0,35.8,battery,,,,,,,,,,,
-s24u,b73f94b,lanes,128,,final lanes wg128,final,1,3333.2,1327.5,1308.3,0,0,35.9,battery,,,,,,,,,,,
-s24u,b73f94b,direct,256,,final direct wg256,final,1,3941.2,1337.7,1315.1,0,0,35.9,battery,,,,,,,,,,,
-s24u,b73f94b,lanes,256,,final lanes wg256,final,1,3772.4,1326.3,1308.3,0,0,35.8,battery,,,,,,,,,,,
-s24u,b73f94b,lanes,64,,stump train k16384 lanes GPU,train,,,32885.3,,,0,35.6,battery,,,25109.3,388,388,29775.2,29001.5,,0.00097753596,,0
+device,build,kernel,workgroup,tile,step,mode,run,cpu_ms,gpu_wall_ms,gpu_ms,labels_differ,thermal_before,skin_before_c,thermal_after,skin_after_c,power,cpu_wall_ms,cpu_train_ms,gpu_train_ms,assigner_calls,submits,assigner_wall_ms,assigner_gpu_ms,mse_cpu,mse_gpu,centroids_identical,dead
+s24u,f7bf2cf,direct,64,,hornedlizard final k16384,final,1,3406.4,1330.2,1309.2,0,0,36.0,0,37.7,battery,,,,,,,,,,,
+s24u,f7bf2cf,direct,64,,hornedlizard final k16384,final,2,3739.9,1364.3,1352.3,0,0,36.0,0,37.7,battery,,,,,,,,,,,
+s24u,f7bf2cf,direct,64,,"hornedlizard train k16384 (GPU, then CPU reference)",train,,,9050.1,,0,0,35.9,0,38.9,battery,16231.9,11997.7,7629.8,577,577,6998.9,6187.5,0.000998147528,0.000998147528,1,
+s24u,f7bf2cf,direct,64,,stump train k16384 GPU,train,,,34820.3,,,0,35.9,0,37.7,battery,,,27202.4,388,388,30965.2,30266.5,,0.00097753596,,0
+s24u,f7bf2cf,direct,64,,stump train k4096 GPU,train,,,12185.8,,,0,35.8,0,35.9,battery,,,10290.4,760,760,8168.2,7255.6,,0.00138855473,,0
+s24u,f7bf2cf,direct,64,,hornedlizard train k4096 GPU,train,,,2903.6,,,0,35.9,0,36.3,battery,,,2517.8,577,577,2105.9,1593.7,,0.0021485945,,6
+s24u,2683e2f,direct,64,,final k16384 direct (A),final,1,3207.8,1331.9,1309.3,0,0,34.5,0,35.5,unknown,,,,,,,,,,,
+s24u,2683e2f,tiled,64,256,final k16384 tiled (B),final,1,3797.2,1704.2,1684.5,0,0,35.5,0,35.5,unknown,,,,,,,,,,,
+s24u,2683e2f,tiled,64,128,final k16384 tiled 128 (B2),final,1,3658.4,1488.4,1465.3,0,0,35.5,0,37.0,unknown,,,,,,,,,,,
+s24u,2683e2f,tiled,64,256,final k16384 tiled (B),final,1,3573.8,1709.8,1685.9,0,0,35.7,0,36.5,unknown,,,,,,,,,,,
+s24u,2683e2f,direct,64,,final k16384 direct (A),final,1,3406.9,1336.2,1317.5,0,0,36.0,0,36.0,unknown,,,,,,,,,,,
+s24u,2683e2f,tiled,64,256,"hornedlizard train k16384 tiled (GPU, then CPU reference)",train,,,10781.0,,0,0,36.0,0,38.9,unknown,18000.6,13322.8,8984.6,577,577,8543.6,7662.3,0.000998147528,0.000998147528,1,
+s24u,2683e2f,tiled,64,256,stump train k16384 tiled GPU,train,,,43018.6,,,0,35.9,0,37.6,unknown,,,33236.3,388,388,38989.9,38298.7,,0.00097753596,,0
+s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3355.4,1332.0,1309.3,0,0,35.7,0,36.9,unknown,,,,,,,,,,,
+s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3639.4,1332.2,1308.3,0,0,35.6,0,35.6,unknown,,,,,,,,,,,
+s24u,798aab7,vec4,64,,final k16384 vec4 (B),final,1,3513.2,1328.2,1308.3,0,0,35.6,0,37.0,unknown,,,,,,,,,,,
+s24u,798aab7,direct,64,,final k16384 direct (A),final,1,3319.3,1325.7,1309.3,0,0,35.9,0,35.9,unknown,,,,,,,,,,,
+s24u,798aab7,vec4,64,,"hornedlizard train k16384 vec4 (GPU, then CPU reference)",train,,,8311.2,,0,0,37.0,0,38.7,unknown,16403.8,12110.7,6920.8,577,577,6367.7,5770.6,0.000998147528,0.000998147528,1,
+s24u,798aab7,vec4,64,,stump train k16384 vec4 GPU,train,,,40741.2,,,0,35.9,0,38.0,unknown,,,28332.2,388,388,37597.5,36954.8,,0.00097753596,,0
+s24u,798aab7,vec4,64,,stump train k4096 vec4 GPU,train,,,13084.6,,,0,35.9,0,36.3,unknown,,,11172.4,760,760,8107.5,7138.4,,0.00138855473,,0
+s24u,b73f94b,direct,64,,final direct wg64 (A),final,1,3280.0,1326.6,1309.1,0,0,35.2,0,35.2,unknown,,,,,,,,,,,
+s24u,b73f94b,lanes,64,,final lanes wg64 (B),final,1,3551.2,1328.8,1308.4,0,0,35.2,0,36.8,unknown,,,,,,,,,,,
+s24u,b73f94b,lanes,64,,final lanes wg64 (B),final,1,3271.6,1325.7,1308.3,0,0,35.9,0,35.9,unknown,,,,,,,,,,,
+s24u,b73f94b,direct,64,,final direct wg64 (A),final,1,3579.4,1330.3,1309.2,0,0,36.9,0,36.9,unknown,,,,,,,,,,,
+s24u,b73f94b,direct,128,,final direct wg128,final,1,3294.5,1328.7,1309.6,0,0,35.8,0,36.5,unknown,,,,,,,,,,,
+s24u,b73f94b,lanes,128,,final lanes wg128,final,1,3333.2,1327.5,1308.3,0,0,35.9,0,35.9,unknown,,,,,,,,,,,
+s24u,b73f94b,direct,256,,final direct wg256,final,1,3941.2,1337.7,1315.1,0,0,35.9,0,37.2,unknown,,,,,,,,,,,
+s24u,b73f94b,lanes,256,,final lanes wg256,final,1,3772.4,1326.3,1308.3,0,0,35.8,0,37.0,unknown,,,,,,,,,,,
+s24u,b73f94b,lanes,64,,stump train k16384 lanes GPU,train,,,32885.3,,,0,35.6,0,37.3,unknown,,,25109.3,388,388,29775.2,29001.5,,0.00097753596,,0
