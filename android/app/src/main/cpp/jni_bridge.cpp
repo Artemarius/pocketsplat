@@ -307,11 +307,14 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
     pocketsplat::palette_assign_service().reset_counters();
     // Bench toggles (Phase 10): debug.pocketsplat.import_draw=0 stops drawing while the import runs;
     // debug.pocketsplat.gpu_min_pairs=N keeps palette calls under N pairs on the CPU.
+    // Default 1e8 pairs: on the S24U the e-means batches of a 4.05 M import at 4,096 entries (6.7e7 pairs)
+    // ran faster on the CPU, those of a 1 M import at 16,384 (1.3e8) on the GPU (S36, sh1-palette-research).
+    constexpr unsigned long long kGpuMinPairsPerCall = 100'000'000ull;
     const std::string draw_prop = system_property("debug.pocketsplat.import_draw");
     const std::string pairs_prop = system_property("debug.pocketsplat.gpu_min_pairs");
     g_import_draw.store(draw_prop != "0");
     pocketsplat::palette_assign_service().set_min_pairs_per_call(
-        pairs_prop.empty() ? 0 : std::stoull(pairs_prop));
+        pairs_prop.empty() ? kGpuMinPairsPerCall : std::stoull(pairs_prop));
     g_import_frames.store(0);
     g_import_running.store(true);
     options.palette_assigner = pocketsplat::palette_assign_service().hook();
@@ -370,7 +373,7 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
                             static_cast<unsigned long long>(gpu.gpu_calls()), gpu.gpu_ms(), gpu.wall_ms(),
                             static_cast<unsigned long long>(gpu.declined_calls()),
                             static_cast<unsigned long long>(gpu.small_calls()),
-                            pairs_prop.empty() ? "0" : pairs_prop.c_str(), g_import_frames.load(),
+                            pairs_prop.empty() ? "1e8 (default)" : pairs_prop.c_str(), g_import_frames.load(),
                             g_import_draw.load() ? 1 : 0, note.empty() ? "" : " - ", note.c_str());
     }
     return env->NewStringUTF("");
