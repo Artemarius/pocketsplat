@@ -569,11 +569,32 @@ S24 Ultra, scripted imports of stump with a scene open, APK 0.5.0-057557a
 * Every call ran on the GPU (385 and 760, none on the CPU): the identity check passed in the app,
   and the 1 M palette has the CPU import's MSE (0.000477518).
 * At 4.05 M with 4,096 entries the GPU gains nothing, against 12.2–13.1 s for the same training
-  headless. Diagnosis, not measured: the app keeps drawing the open scene, and each of the 744
-  e-means batches (~7 ms of GPU work at k 4,096) queues behind frames on the shared queue; at
-  16,384 entries each batch carries 4× the work and the same overhead matters less. Not measured
-  either: frame times during the import. Peak PSS 368 MB at 1 M and 686 MB at 4.05 M (no CPU
-  import in the same session to compare with).
+  headless. Peak PSS 368 MB at 1 M and 686 MB at 4.05 M (no CPU import in the same session to
+  compare with).
+
+**Two fixes tried (S36, 2026-11-28; `benchmarks/palette-gpu-import-variants-s24u-bc0d138-2026-11-28.csv`,
+APK 0.5.0-bc0d138, switched by `debug.pocketsplat.*` properties).** (B) stop drawing while an import
+runs; (C) keep palette calls under 2e8 point-centroid pairs on the CPU (the e-means batches; the 16
+final slices stay on the GPU); (D) both. Whole import, stump, S24U, one run each:
+
+| Import | A: GPU for every call | B: no drawing | C: small calls on the CPU | D: B + C | CPU only |
+|---|---|---|---|---|---|
+| all 4.05 M, 4,096 entries | 22.1 s | 24.1 s | **17.9 s** | 19.4 s | 21.3 s (S31) |
+| 1 M, 16,384 entries | **13.9 s** | 12.4 s | 20.2 s | 20.0 s | 23.9 s |
+
+* **The app draws no frame during a scripted import** (0 in all eight runs, counted by the host):
+  the frame-contention diagnosis above was wrong, and (B) changes nothing but noise (negative
+  results log).
+* The GPU itself is slower in the app: for the same 760 calls at 4.05 M its timestamps sum to
+  16.8–19.0 s, against 7.3 s in `palettegpu` (wall 18.4–20.6 s, so the host overhead is small).
+  At 1 M, 9.7–11.1 s against ~8 s scaled from hornedlizard. Cause not measured (the GPU clock in
+  the app process is the first candidate).
+* (C) gains at 4.05 M (17.9 s, 16 % under the CPU import) but loses at 1 M, where the 2e8 threshold
+  also sent the batches to the CPU. Batch sizes from these logs: ~16,300 points × 4,096 = 6.7e7
+  pairs at 4.05 M, ~8,100 × 16,384 = 1.3e8 at 1 M. A threshold of 1e8 separates the two (untested).
+  Heat: with the batches on the CPU, skin rose 31.3 → 35.4 and 35.8 → 38.9 °C; on the GPU at most
+  1.3 °C.
+* All palettes equal the CPU import's (MSE 0.00138855 / 0.000477518 in every variant).
 
 ## 7. Negative results
 

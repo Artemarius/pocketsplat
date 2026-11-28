@@ -222,6 +222,10 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   and total ms from the `import timing` logcat line, the palette's training and training + assignment ms
   and MSE, the calls made on the GPU and on the CPU (`import palette gpu` line), the app's peak TOTAL PSS
   sampled every 2 s, skin before and thermal status / skin after. `build` is the installed APK's.
+- `palette-gpu-import-variants-<device>-<hash>-<date>.csv` — the same imports under the two switches of
+  S36 (`variant` A as shipped, B `import_draw` 0 = no drawing during the import, C `gpu_min_pairs` = palette
+  calls under that many pairs on the CPU, D both), with the GPU / CPU / small call counts, the assigner's
+  summed GPU and wall ms, and the frames the host drew during the import.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
@@ -839,6 +843,7 @@ second driver and give the S24U runs their shape.
 ## Negative results log
 | Date | What was tried | Result | Diagnosis |
 |---|---|---|---|
+| 2026-11-28 | Stopping the app's drawing during an import so the GPU palette assigner has the queue to itself (S36, S24U, stump all 4.05 M and 1 M, `debug.pocketsplat.import_draw=0`) | 24.1 s against 22.1 s at 4.05 M, 12.4 against 13.9 s at 1 M: noise | The app draws no frame during a scripted import anyway (counted: 0 in all runs), so there was no contention to remove. The GPU is slower in the app than headless for another reason (its timestamps: 16.8–19.0 s against 7.3 s for the same 760 calls), not yet measured |
 | 2026-11-27 | SH1 palette assignment on the Adreno 750 with shared-memory tiles of 256 / 128 centroids (`palette_assign_tiled.comp`, S36) | Bit-identical, but slower than reading the centroids straight from the storage buffer: hornedlizard k 16,384 final assignment 1.69 s (tile 256) and 1.47 s (128) against 1.31 s, ABBA; stump training 43.0 s against 34.8 s | In the direct kernel every invocation of a wave reads the same centroid address: a uniform load the cache already broadcasts. Staging adds two barriers and shared-memory traffic per tile and saves nothing |
 | 2026-11-27 | Fewer load instructions (vec4: four centroids per load), four independent best-trackers (lanes), workgroups 128 and 256, for the same 750 kernel (S36) | All 1.308–1.315 s against the direct kernel's 1.309 s (hornedlizard k 16,384, ABBA); all bit-identical. On the laptop's RTX 3060 (indicative) vec4 and lanes are 1.6× faster than direct (113 vs 183 ms) | Not the load count and not the compare chain on the 750, but the cause is not separated: at ~9.6 G pairs/s the kernel runs a few percent of the fp32 peak with `precise` (no fused multiply-add, needed for bit-identity), and it is not the clock: the 750 sits at its maximum 1000 MHz while busy (`palette-gpu-clock-s24u-3faefeb-2026-11-27.csv`). Untested suspect: `precise` |
 | 2026-11-24 | Home view further out (owner: "step away a bit") by moving the chosen eye back along its ray, × 1.3 / 1.6 / 2.0 (S33, desktop renders at the phone's portrait frame) | Better on bicycle, counter and stump; beetle gets a pole in front of the car, truck a sign, drjohnson goes through a wall into the next room at × 1.3 | The eye's score checked the line of sight at its own distance only. Any step back has to be a candidate the score sees |
