@@ -226,6 +226,10 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   S36 (`variant` A as shipped, B `import_draw` 0 = no drawing during the import, C `gpu_min_pairs` = palette
   calls under that many pairs on the CPU, D both), with the GPU / CPU / small call counts, the assigner's
   summed GPU and wall ms, and the frames the host drew during the import.
+- `palette-gpu-import-default-<device>-<hash>-<date>.csv` — the app's import with the default policy
+  (palette calls under 1e8 pairs on the CPU): the import columns plus the GPU clock while the GPU was
+  over 50 % busy (kgsl `clock_mhz` / `gpu_busy_percentage` read from the host ~3 times a second: samples,
+  median, min, max).
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map

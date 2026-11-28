@@ -596,6 +596,21 @@ final slices stay on the GPU); (D) both. Whole import, stump, S24U, one run each
   1.3 °C.
 * All palettes equal the CPU import's (MSE 0.00138855 / 0.000477518 in every variant).
 
+**Default: palette calls under 1e8 pairs stay on the CPU** (the app; `debug.pocketsplat.gpu_min_pairs`
+overrides it; the Windows viewer uses the GPU for every call). Confirmed on the S24U, two imports
+each, APK 0.5.0-027b57c (`benchmarks/palette-gpu-import-default-s24u-027b57c-2026-11-28.csv`):
+
+| stump import | CPU only | GPU for every call | default (1e8) |
+|---|---|---|---|
+| all 4.05 M, 4,096 entries | 21.3 s (S31) | 22.1 s | **18.1 / 18.5 s** (744 batches on the CPU, 16 final slices on the GPU) |
+| 1 M, 16,384 entries | 23.9 s | 11.3–13.9 s | **11.6 / 12.3 s** (382 calls on the GPU, 3 small tail batches on the CPU) |
+
+* GPU clock in the app (kgsl, sampled from the host ~3 times a second): 834–903 MHz median while
+  busy at 1 M, against a steady 1000 MHz in the headless runs. That explains 10–17 % of the in-app
+  slowdown, not the rest; the default does not depend on it.
+* So the app's import with a palette: 1 M default budget 23.9 → ~12 s (16,384 entries), all 4.05 M
+  21.3 → ~18 s (4,096 entries), palettes identical to the CPU's.
+
 ## 7. Negative results
 
 * **`dumpsys meminfo` as the palette's memory measure** (2026-11-23, S31): on the S25U `GL mtrack`

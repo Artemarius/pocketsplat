@@ -1,0 +1,5 @@
+device,build,source,budget,gpu_min_pairs,read_ms,clean_ms,pack_ms,palette_ms,write_ms,total_ms,gpu_calls,cpu_calls,assigner_gpu_ms,assigner_wall_ms,clock_samples_busy,clock_mhz_median_busy,clock_mhz_min_busy,clock_mhz_max_busy,thermal_before,skin_before_c,thermal_after,skin_after_c
+s24u,027b57c,"stump-full.sh1.ply (4,049,567 splats, SH 1)",0,1e8 (default),406,258,390,16795,264,18112,16,744,1838,1932,3,1000,1000,1000,0,28.2,0,33.3
+s24u,027b57c,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,1e8 (default),322,333,143,10746,28,11573,382,3,8896,9652,28,903.0,422,1000,0,33.3,0,33.8
+s24u,027b57c,"stump-full.sh1.ply (4,049,567 splats, SH 1)",0,1e8 (default),270,230,330,17426,235,18491,16,744,1837,1929,4,950.0,950,1000,0,33.8,0,36.3
+s24u,027b57c,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,1e8 (default),319,321,112,11545,24,12321,382,3,9693,10470,30,834.0,770,1000,0,35.5,0,34.0
