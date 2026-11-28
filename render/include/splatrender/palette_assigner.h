@@ -108,9 +108,15 @@ public:
     void detach(const Context* context);  // that context only; waits for a call in progress
     splatcore::PaletteAssigner hook();
     void reset_counters();
+    // Calls with fewer than this many point-centroid pairs stay on the CPU (0 = none): small e-means
+    // batches cost more in submit and queue overhead than they save.
+    void set_min_pairs_per_call(std::uint64_t pairs);
     std::uint64_t gpu_calls() const;
-    std::uint64_t declined_calls() const;
-    std::string note() const;  // why the GPU is not used ("" while it may be)
+    std::uint64_t declined_calls() const;  // every call the CPU kernel labelled
+    std::uint64_t small_calls() const;     // of those, declined for min_pairs_per_call
+    double gpu_ms() const;                 // GPU time of the GPU calls (timestamps)
+    double wall_ms() const;                // host wall time of the GPU calls
+    std::string note() const;              // why the GPU is not used ("" while it may be)
 
 private:
     bool assign(const float* points, std::size_t n, const splatcore::CentroidSoa& soa, std::uint16_t* labels);
@@ -122,6 +128,10 @@ private:
     std::string m_note = "no GPU context";
     std::uint64_t m_gpu_calls = 0;
     std::uint64_t m_declined = 0;
+    std::uint64_t m_small = 0;
+    std::uint64_t m_min_pairs = 0;
+    double m_gpu_ms = 0.0;
+    double m_wall_ms = 0.0;
 };
 
 }  // namespace splatrender

@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#include <sys/system_properties.h>
 
 #include <algorithm>
 #include <atomic>
@@ -22,7 +23,26 @@
 
 namespace {}  // namespace
 
+namespace {
+// Import state shared with the render thread (pocketsplat::import_blocks_drawing).
+std::atomic<bool> g_import_running{false};
+std::atomic<bool> g_import_draw{true};
+std::atomic<unsigned long long> g_import_frames{0};
+
+// A debug.* system property (settable with `adb shell setprop`; bench toggles, no UI).
+std::string system_property(const char* name) {
+    char value[PROP_VALUE_MAX] = {};
+    return __system_property_get(name, value) > 0 ? std::string(value) : std::string();
+}
+}  // namespace
+
 namespace pocketsplat {
+bool import_blocks_drawing() {
+    return g_import_running.load() && !g_import_draw.load();
+}
+void count_frame_during_import() {
+    if (g_import_running.load()) g_import_frames.fetch_add(1);
+}
 splatrender::PaletteAssignService& palette_assign_service() {
     static splatrender::PaletteAssignService service;
     return service;
@@ -285,6 +305,15 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
                           : sh1_palette > 0 ? static_cast<std::uint32_t>(sh1_palette)
                                             : 0u;
     pocketsplat::palette_assign_service().reset_counters();
+    // Bench toggles (Phase 10): debug.pocketsplat.import_draw=0 stops drawing while the import runs;
+    // debug.pocketsplat.gpu_min_pairs=N keeps palette calls under N pairs on the CPU.
+    const std::string draw_prop = system_property("debug.pocketsplat.import_draw");
+    const std::string pairs_prop = system_property("debug.pocketsplat.gpu_min_pairs");
+    g_import_draw.store(draw_prop != "0");
+    pocketsplat::palette_assign_service().set_min_pairs_per_call(
+        pairs_prop.empty() ? 0 : std::stoull(pairs_prop));
+    g_import_frames.store(0);
+    g_import_running.store(true);
     options.palette_assigner = pocketsplat::palette_assign_service().hook();
     options.palette_progress = [](double share) {
         g_import_share.store(static_cast<float>(share));
@@ -294,6 +323,7 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
         splatcore::import_scene(to_string(env, src), to_string(env, dst), options);
     g_import_stage.store(-1);
     g_import_share.store(-1.0f);
+    g_import_running.store(false);
     {
         static const char* const kStageNames[] = {"read", "clean", "sor", "pack", "write", "palette"};
         const Clock::time_point end = Clock::now();
@@ -333,10 +363,15 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
             report.value().palette_count, p.epochs_run, p.mse, p.dead, p.train_ms, p.wall_ms);
         const splatrender::PaletteAssignService& gpu = pocketsplat::palette_assign_service();
         const std::string note = gpu.note();
-        __android_log_print(
-            ANDROID_LOG_INFO, "PocketSplat", "import palette gpu: %llu calls on the GPU, %llu on the CPU%s%s",
-            static_cast<unsigned long long>(gpu.gpu_calls()),
-            static_cast<unsigned long long>(gpu.declined_calls()), note.empty() ? "" : " - ", note.c_str());
+        __android_log_print(ANDROID_LOG_INFO, "PocketSplat",
+                            "import palette gpu: %llu calls on the GPU (gpu %.0f ms, wall %.0f ms), %llu on "
+                            "the CPU (%llu below %s "
+                            "pairs), frames drawn during the import %llu, draw %d%s%s",
+                            static_cast<unsigned long long>(gpu.gpu_calls()), gpu.gpu_ms(), gpu.wall_ms(),
+                            static_cast<unsigned long long>(gpu.declined_calls()),
+                            static_cast<unsigned long long>(gpu.small_calls()),
+                            pairs_prop.empty() ? "0" : pairs_prop.c_str(), g_import_frames.load(),
+                            g_import_draw.load() ? 1 : 0, note.empty() ? "" : " - ", note.c_str());
     }
     return env->NewStringUTF("");
 }

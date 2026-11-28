@@ -329,6 +329,29 @@ void PaletteAssignService::reset_counters() {
     const std::lock_guard<std::mutex> lock(m_mutex);
     m_gpu_calls = 0;
     m_declined = 0;
+    m_small = 0;
+    m_gpu_ms = 0.0;
+    m_wall_ms = 0.0;
+}
+
+void PaletteAssignService::set_min_pairs_per_call(std::uint64_t pairs) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_min_pairs = pairs;
+}
+
+std::uint64_t PaletteAssignService::small_calls() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_small;
+}
+
+double PaletteAssignService::gpu_ms() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_gpu_ms;
+}
+
+double PaletteAssignService::wall_ms() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_wall_ms;
 }
 
 std::uint64_t PaletteAssignService::gpu_calls() const {
@@ -353,6 +376,11 @@ bool PaletteAssignService::assign(const float* points, std::size_t n, const spla
         ++m_declined;
         return false;
     }
+    if (static_cast<std::uint64_t>(n) * soa.k < m_min_pairs) {
+        ++m_declined;
+        ++m_small;
+        return false;
+    }
     if (!m_assigner) {
         auto assigner = std::make_unique<PaletteAssigner>();
         // 128 Ki points per slice: ~4.7 MB of points on the GPU, the same staged, 0.5 MB of labels.
@@ -366,6 +394,8 @@ bool PaletteAssignService::assign(const float* points, std::size_t n, const spla
         }
         m_assigner = std::move(assigner);
     }
+    const double gpu_before = m_assigner->gpu_ms();
+    const double wall_before = m_assigner->wall_ms();
     if (Status s = m_assigner->assign(points, n, soa, labels); !s.ok()) {
         m_disabled = true;
         m_note = s.error();
@@ -373,6 +403,8 @@ bool PaletteAssignService::assign(const float* points, std::size_t n, const spla
         ++m_declined;
         return false;
     }
+    m_gpu_ms += m_assigner->gpu_ms() - gpu_before;
+    m_wall_ms += m_assigner->wall_ms() - wall_before;
     ++m_gpu_calls;
     return true;
 }

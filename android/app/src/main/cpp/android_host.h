@@ -27,6 +27,11 @@ namespace pocketsplat {
 // The process-wide GPU palette assigner (Phase 10): the host attaches its Context while it lives,
 // the handle-free import (jni_bridge.cpp) uses it when a host is up and the CPU kernel otherwise.
 splatrender::PaletteAssignService& palette_assign_service();
+// Import state the renderer consults (jni_bridge.cpp): whether an import runs, whether frames may be
+// drawn meanwhile (debug.pocketsplat.import_draw, read when the import starts), and a count of
+// frames drawn during the current import.
+bool import_blocks_drawing();
+void count_frame_during_import();
 
 // Interactive renderer settings on the phone (ADR-0008): 16-bit sort keys and contribution
 // culling below 0.1 px of full coverage, each inside the measured image-quality budget. The bench

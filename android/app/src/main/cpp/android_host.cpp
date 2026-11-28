@@ -608,6 +608,8 @@ splatrender::SplatRenderer::PickResult AndroidHost::take_pick(float world[3]) {
 
 bool AndroidHost::render() {
     if (!m_swapchain_ready) return false;
+    if (import_blocks_drawing()) return false;  // the import has the GPU (debug.pocketsplat.import_draw=0)
+    count_frame_during_import();
     if (m_bench_active && m_bench_config.target_fps > 0.0f) bench_pace();
     // Deterministic full orbit every 600 frames - the desktop --bench rate, so per-frame GPU
     // work is comparable across devices regardless of achieved fps.
