@@ -40,8 +40,9 @@ recording, with the HUD's per-pass GPU times, is attached to the
   [latest release](../../releases/latest). Side-loaded, not on the Play Store. Tested on
   Snapdragon 8 Gen 3 and 8 Elite phones. The first launch opens the bundled sample.
   **Open PLY/SPZ file…** imports any 3DGS scene through the system file picker; it is cleaned and
-  packed on the phone. The SH palette adds about 18 s to a 1 M-splat import on the S24 Ultra (4.5 s in
-  v0.5.0, which trains a smaller palette), and the import screen can turn it off.
+  packed on the phone. The SH palette adds about 11 s to a 1 M-splat import on the S24 Ultra (its
+  assignment runs on the GPU; 4.5 s in v0.5.0, which trains a smaller palette), and the import screen
+  can turn it off.
   One finger orbits, a pinch zooms, two fingers pan, a double tap moves the pivot to the point
   under the finger, and **Home** returns to the start view.
 * **Windows** (10/11, a Vulkan 1.3 driver): unzip `pocketsplat-viewer-0.5.0-windows-x64.zip` from the

@@ -134,4 +134,6 @@ prune; the app, the Windows viewer and `splatconv import --sh1-palette auto` use
 *Consequences.* Scenes of up to 1 M splats imported from now on carry a 192 KB palette instead of
 48 KB (+147 KB per pack), render about 2 % slower than with 4,096 entries (about the saving the
 4,096-entry palette brought over direct SH 1), and take about 18 s longer to import on the S24U.
-Earlier imports are not redone (no viewer cache bump).
+Earlier imports are not redone (no viewer cache bump). Since the GPU assignment (S36, same palettes
+bit for bit): a 1 M import takes ~12 s instead of 24 s, an all-4.05 M import ~18 s instead of 21 s
+(`docs/sh1-palette-research.md` §6, Phase 10: palette assignment on the GPU).

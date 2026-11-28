@@ -92,8 +92,9 @@ distance evaluation, and the equal-time comparison is direct:
 | stump (4.05 M) | 18.9 s | 18.6 s | 0.89 |
 
 The S25 Ultra trains the same palettes, bit for bit, in 2.2 s and 12.0 s. The app's import adds
-4.5 s at its 1 M default on the S24 Ultra with 4,096 entries, and 23 s with the 16,384 entries it
-trains there since Phase 10 ([palette-size.md](palette-size.md)).
+4.5 s at its 1 M default on the S24 Ultra with 4,096 entries, 23 s with the 16,384 entries it
+trains there since Phase 10 ([palette-size.md](palette-size.md)), and about 11 s once the assignment
+runs on the GPU (bit-identical palettes; `sh1-palette-research.md` §6, Phase 10).
 
 ## Dead entries
 
