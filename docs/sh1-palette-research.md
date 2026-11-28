@@ -505,8 +505,8 @@ instead of 5.6 s. Write-up and figures:
 
 `splatcore::PaletteParams::assigner` lets an external kernel label the e-means batches and the final
 assignment; `splatrender::PaletteAssigner` is that kernel as a Vulkan compute pass
-(`render/shaders/palette_assign*.comp`), measured headless with `render/palettegpu`. Not yet used by
-the app or the viewer.
+(`render/shaders/palette_assign*.comp`), measured headless with `render/palettegpu`. Since S36 the
+app's and the viewer's imports use it through `splatrender::PaletteAssignService` (below).
 
 * **Bit-identical to the CPU on both GPUs.** The shader scores exactly as the CPU kernel: the CPU's
   half norms are uploaded, the dot product is the same tree of `precise` multiplies and adds (no
@@ -533,7 +533,9 @@ the app or the viewer.
   results log). Not the clock: sampled every 100 ms (`palette-gpu-clock-s24u-3faefeb-2026-11-27.csv`),
   the GPU runs at its maximum 1000 MHz whenever it is busy (157 of 158 samples in a stump training). At
   1 GHz, 9.6 G pairs/s is ~10 pairs per cycle, which looks low for a GPU of this class (no peak
-  figure checked); `precise` (no fused multiply-add) is the untested suspect. On the laptop's RTX
+  figure checked). Not `precise` either: the same kernel without it (`--kernel fast`, measurement
+  only) took 1.45–1.47 s against 1.33–1.48 s with it, ABBA, the phone warming through the runs. So
+  bit-identity costs nothing measurable; the plateau's cause stays open. On the laptop's RTX
   (indicative only, CLAUDE.md §7) vec4 / lanes are 1.6× faster than direct (hornedlizard training
   38.5 s CPU → 1.2 s).
 * Heat: the GPU stump training at k 16,384 ended at thermal status 0 (skin 35.9 → 37.7 °C), the CPU
@@ -547,6 +549,31 @@ the app or the viewer.
   an estimated 11–12 s on the S24U (scaled from hornedlizard's 8.3–9.1 s at 0.76 M; unmeasured).
   Before that: an assigner
   sized for the import (batch or n / 16 slices, ~10 MB) instead of palettegpu's whole-scene buffers.
+
+**In the app (S36, 2026-11-28).** `PaletteAssignService` holds the renderer's `Context` while the
+host lives (attach after init, detach first in teardown, so an import that outlives the host finishes
+on the CPU); the import (`ImportOptions::palette_assigner`) uses it once a start-up identity check
+(`PaletteAssigner::verify`, ties, zeros, duplicates) has passed on the device, the CPU kernel
+otherwise. Every queue access holds `Context::queue_mutex()`; submits carry at most ~5e8 pairs (about
+50 ms on the 750) and wait at most 5 s. `palettegpu --import` runs the same path headless: its packs
+are byte-identical to `splatconv import`'s (hornedlizard, truck all 1.65 M; desktop).
+
+S24 Ultra, scripted imports of stump with a scene open, APK 0.5.0-057557a
+(`benchmarks/palette-gpu-import-s24u-057557a-2026-11-28.csv`):
+
+| Import | CPU (earlier sessions) | GPU | |
+|---|---|---|---|
+| 1 M, 16,384 entries: palette stage / whole import | 23.1 / 23.9 s | 10.4–10.8 / 11.3–11.6 s | 2.1× |
+| all 4.05 M, 4,096 entries: palette stage / whole import | 20.3 / 21.3 s (S31) | 21.7 / 22.8 s | none |
+
+* Every call ran on the GPU (385 and 760, none on the CPU): the identity check passed in the app,
+  and the 1 M palette has the CPU import's MSE (0.000477518).
+* At 4.05 M with 4,096 entries the GPU gains nothing, against 12.2–13.1 s for the same training
+  headless. Diagnosis, not measured: the app keeps drawing the open scene, and each of the 744
+  e-means batches (~7 ms of GPU work at k 4,096) queues behind frames on the shared queue; at
+  16,384 entries each batch carries 4× the work and the same overhead matters less. Not measured
+  either: frame times during the import. Peak PSS 368 MB at 1 M and 686 MB at 4.05 M (no CPU
+  import in the same session to compare with).
 
 ## 7. Negative results
 

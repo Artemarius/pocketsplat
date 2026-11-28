@@ -28,3 +28,7 @@ s24u,b73f94b,lanes,128,,final lanes wg128,final,1,3333.2,1327.5,1308.3,0,0,35.9,
 s24u,b73f94b,direct,256,,final direct wg256,final,1,3941.2,1337.7,1315.1,0,0,35.9,0,37.2,unknown,,,,,,,,,,,
 s24u,b73f94b,lanes,256,,final lanes wg256,final,1,3772.4,1326.3,1308.3,0,0,35.8,0,37.0,unknown,,,,,,,,,,,
 s24u,b73f94b,lanes,64,,stump train k16384 lanes GPU,train,,,32885.3,,,0,35.6,0,37.3,unknown,,,25109.3,388,388,29775.2,29001.5,,0.00097753596,,0
+s24u,057557a,direct,64,,final direct (A),final,1,3339.9,1386.4,1333.1,0,,32.5,,,unknown,,,,,,,,,,,
+s24u,057557a,fast,64,,final fast (B),final,1,3515.0,1499.4,1453.8,0,,32.5,,,unknown,,,,,,,,,,,
+s24u,057557a,fast,64,,final fast (B),final,1,4568.2,1511.4,1466.9,0,,33.7,,,unknown,,,,,,,,,,,
+s24u,057557a,direct,64,,final direct (A),final,1,4031.4,1529.4,1478.9,0,,35.9,,,unknown,,,,,,,,,,,

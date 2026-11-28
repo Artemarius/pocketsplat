@@ -217,6 +217,11 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   first session (checked right after it), unknown for the other three. `palette-gpu-clock-s24u-<hash>-<date>.csv`:
   kgsl `clock_mhz` and `gpu_busy_percentage` sampled every 100 ms on the phone during a final assignment and
   a stump training (`t_s` from the first sample).
+- `palette-gpu-import-<device>-<hash>-<date>.csv` — the app's import with the GPU palette assigner
+  (scripted `import_src` intents, stump at the 1 M budget twice and all 4.05 M): per import the stages
+  and total ms from the `import timing` logcat line, the palette's training and training + assignment ms
+  and MSE, the calls made on the GPU and on the CPU (`import palette gpu` line), the app's peak TOTAL PSS
+  sampled every 2 s, skin before and thermal status / skin after. `build` is the installed APK's.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
