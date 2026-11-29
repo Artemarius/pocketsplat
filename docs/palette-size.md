@@ -17,7 +17,7 @@ a 1 M import with the rule takes 24 s instead of 5.6 s.
 
 *Since the GPU palette assignment (S36d) the 96 s is 35 s: a 4.05 M import at 16,384 entries on
 the S24 Ultra takes 35.3 s against 18.9 s at 4,096, thermal status 0 (§5, threshold re-check).
-The rule is unchanged until the owner decides.*
+The owner kept the 1 M threshold (S37).*
 
 ## 1. Protocol
 
@@ -194,3 +194,6 @@ default rule.
   of §2).
 * Still unmeasured for a threshold change: the S24U render cost of 16,384 entries at 4.05 M (gate C
   ran at 1 M only on the S24U; the S25U measured preprocess +2 to +4 % at 4.05 M, §4).
+* **Decision (owner, 2026-11-29): the 1 M threshold stays.** The owner judged the error-map
+  differences between 4,096 and 16,384 entries negligible, so 16 s more per large import buys nothing
+  visible. The S24U render run at 4.05 M was not needed and was not run.
