@@ -230,6 +230,9 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   (palette calls under 1e8 pairs on the CPU): the import columns plus the GPU clock while the GPU was
   over 50 % busy (kgsl `clock_mhz` / `gpu_busy_percentage` read from the host ~3 times a second: samples,
   median, min, max).
+- `palette-threshold-import-<device>-<hash>-<date>.csv` — the 1 M threshold re-check (S37): "all" imports
+  at 16,384 entries (`forced` 1 = bench toggle `debug.pocketsplat.palette_entries`) and at the default rule,
+  with the `palette-gpu-import-default` columns plus `palette`, the trainer times and mse.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map

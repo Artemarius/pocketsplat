@@ -15,6 +15,10 @@ preprocess +2.3 %, frame +1.6 to +2.1 % at 1 M on the S24 Ultra; +2 to +4 % and 
 splats and 4,096 above** (ADR-0017 amendment, `splatcore::sh1_palette_for_count`). On the S24 Ultra
 a 1 M import with the rule takes 24 s instead of 5.6 s.
 
+*Since the GPU palette assignment (S36d) the 96 s is 35 s: a 4.05 M import at 16,384 entries on
+the S24 Ultra takes 35.3 s against 18.9 s at 4,096, thermal status 0 (§5, threshold re-check).
+The rule is unchanged until the owner decides.*
+
 ## 1. Protocol
 
 Six scenes from 0.31 M to 4.05 M splats, e-means with 3 epochs (the import's trainer), three seeds.
