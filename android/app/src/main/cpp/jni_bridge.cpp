@@ -304,6 +304,14 @@ JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeImportScene
     options.sh1_palette = sh1_palette < 0   ? splatcore::kSh1PaletteByCount
                           : sh1_palette > 0 ? static_cast<std::uint32_t>(sh1_palette)
                                             : 0u;
+    // Bench toggle (Phase 10 threshold check): debug.pocketsplat.palette_entries=N trains N entries
+    // whatever the count, for imports that ask for a palette at all.
+    if (const std::string k_prop = system_property("debug.pocketsplat.palette_entries");
+        !k_prop.empty() && options.sh1_palette != 0) {
+        options.sh1_palette = static_cast<std::uint32_t>(std::stoul(k_prop));
+        __android_log_print(ANDROID_LOG_INFO, "PocketSplat", "import palette entries forced to %u",
+                            options.sh1_palette);
+    }
     pocketsplat::palette_assign_service().reset_counters();
     // Bench toggles (Phase 10): debug.pocketsplat.import_draw=0 stops drawing while the import runs;
     // debug.pocketsplat.gpu_min_pairs=N keeps palette calls under N pairs on the CPU.
