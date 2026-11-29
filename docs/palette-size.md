@@ -167,3 +167,26 @@ it the 4.6× training (96 s for 4.05 M, thermal status 2) is not worth the same 
   was ~20 s, so the threshold stands.
 * Gate C at 1 M: preprocess +2.3 %, frame +1.6 to +2.1 % (§4). This is the price of the +1.1 dB at
   the home view for scenes at the default budget; scenes above 1 M keep 4,096 entries and today's cost.
+
+**Threshold re-check with the GPU assignment (S37, 2026-11-29, APK 0.5.0-8f8c793):** the 96 s that
+set the threshold was the CPU trainer. Since the GPU palette assignment (6ad8f61), the same
+4.05 M "all" import of stump was run three times in the order 16,384 / 4,096 / 16,384, on battery,
+cool start ≤ 36 °C (`benchmarks/palette-threshold-import-s24u-8f8c793-2026-11-29.csv`). The
+16,384 runs used the bench toggle `debug.pocketsplat.palette_entries=16384`; the 4,096 run is the
+default rule.
+
+| Entries | Palette stage | Import total | GPU calls / CPU calls | GPU clock while busy (median) | Thermal after | Skin before → after |
+|---|---|---|---|---|---|---|
+| 16,384 | 33.97 s | **35.39 s** | 388 / 0 | 1000 MHz (85 samples) | 0 | 30.5 → 34.3 °C |
+| 4,096 (default) | 17.87 s | **18.90 s** | 16 / 744 | 834 MHz (4 samples) | 0 | 34.3 → 37.7 °C |
+| 16,384 | 34.04 s | **35.27 s** | 388 / 0 | 1000 MHz (84 samples) | 0 | 35.3 → 37.0 °C |
+
+* **A 4.05 M import at 16,384 entries now takes 35 s, not 96 s**, and stays at thermal status 0
+  (S36's CPU run reached status 2). That is 1.87× the default 4,096 import (18.9 s, the same as S36's
+  18.1 / 18.5 s at 027b57c). The two 16,384 runs agree within 0.13 s.
+* Every e-means batch at 16,384 entries crosses the 1e8-pair default and runs on the GPU. At 4,096
+  entries, 744 of 760 calls stay on the CPU, the split S36d chose.
+* Same palette in both 16,384 runs (mse 0.000977536 against 0.00138855 at 4,096, the 0.70 loss ratio
+  of §2).
+* Still unmeasured for a threshold change: the S24U render cost of 16,384 entries at 4.05 M (gate C
+  ran at 1 M only on the S24U; the S25U measured preprocess +2 to +4 % at 4.05 M, §4).

@@ -1,0 +1,4 @@
+device,build,source,budget,palette,forced,read_ms,clean_ms,pack_ms,palette_ms,write_ms,total_ms,palette_train_ms,palette_train_assign_ms,palette_mse,gpu_calls,cpu_calls,assigner_gpu_ms,assigner_wall_ms,clock_samples_busy,clock_mhz_median_busy,clock_mhz_min_busy,clock_mhz_max_busy,thermal_before,skin_before_c,thermal_after,skin_after_c,power
+s24u,8f8c793,"stump-full.sh1.ply (4,049,567 splats, SH 1)",0,16384,1,446,228,380,33965,374,35394,25888,33399,0.000977536,388,0,29386,30873,85,1000,950,1000,0,30.5,0,34.3,battery
+s24u,8f8c793,"stump-full.sh1.ply (4,049,567 splats, SH 1)",0,4096,0,318,224,327,17865,164,18898,14937,17281,0.00138855,16,744,2162,2259,4,834,422,834,0,34.3,0,37.7,battery
+s24u,8f8c793,"stump-full.sh1.ply (4,049,567 splats, SH 1)",0,16384,1,342,224,335,34035,336,35272,25698,33470,0.000977536,388,0,29649,31089,84,1000,950,1000,0,35.3,0,37.0,battery
