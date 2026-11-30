@@ -286,5 +286,6 @@ needed. Against an SH 3 renderer, today's format saves:
 * an estimated 4–9 % of the frame;
 
 and loses specular reflections that a phone screen does not show reliably. The refit at import is a
-negative result (§6). Phase 11 item 2 (palette training at d = 15, 21, 45) existed only to find a
-cheap way to ship SH 3, so it is not needed.
+negative result (§6). Phase 11 item 2, palette training at d = 15, 21 and 45, would find the one
+cheap way to ship SH 3: a palette of the whole vector at today's 29 B per splat. It continues as a
+desktop study (owner, 2026-11-30) and does not reopen this decision.
