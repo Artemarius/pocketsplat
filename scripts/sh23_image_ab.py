@@ -14,6 +14,10 @@ Pipeline per scene (raw SH 3 PLY, no cleaning, identical splats in every variant
   sh0      `splatconv pack --sh 0`
   poses    the desktop host's home view of the sh1 pack (portrait phone frame), swung about the up
            axis by each --swing, at each --pull, as palette_home_ab.py
+  refit_dc, refit_dc1  with --cameras (scenes with a cameras.json): SH 1 packs whose DC (and band 1)
+           absorb what bands 2 + 3 add at the training cameras' directions (least squares per splat over
+           every camera whose frustum holds it, no occlusion test; band-1 ridge 0.01 per view) - what a
+           refit at import could recover without storing SH 2/3
   per pose: sh3    colour = clamp(clamp(0.5 + C0 f_dc) + v1 + v2 + v3) toward the pose's eye, baked
                    into an SH 0 PLY and packed (the DC clamp mirrors the pack's 8-bit DC, so sh3 and
                    sh1 differ by bands 2 and 3 only)
@@ -114,6 +118,69 @@ class Scene:
             f.write(rec.tobytes())
 
 
+def refit_coefficients(scene, cams, ridge=0.01, chunk=1 << 19):
+    """Per splat, the least-squares change of DC alone and of DC + band 1 that best matches v_2 + v_3
+    at the directions of every camera whose frustum holds the splat centre (sh_energy.py's refit,
+    fitted on all cameras; band-1 ridge per fitting view). Returns (delta_dc_only (n, 3),
+    delta_dc1 (n, 4, 3): row 0 = DC, rows 1-3 = band 1 coefficients in 3DGS order)."""
+    n = scene.n
+    d_dc = np.zeros((n, 3), np.float32)
+    d_dc1 = np.zeros((n, 4, 3), np.float32)
+    cam_r = [np.asarray(c["rotation"], dtype=np.float64) for c in cams]
+    cam_c = [np.asarray(c["position"], dtype=np.float64) for c in cams]
+    for s in range(0, n, chunk):
+        pos = scene.pos[s:s + chunk]
+        c = scene.rest[s:s + chunk].astype(np.float64)
+        m = len(pos)
+        gram = np.zeros((m, 4, 4))
+        rhs = np.zeros((m, 4, 3))
+        views = np.zeros(m)
+        for cam, rot, centre in zip(cams, cam_r, cam_c):
+            rel = pos - centre
+            local = rel @ rot
+            z = local[:, 2]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                inside = ((z > 1e-3) & (np.abs(local[:, 0] / z * cam["fx"]) < cam["width"] / 2)
+                          & (np.abs(local[:, 1] / z * cam["fy"]) < cam["height"] / 2))
+            if not inside.any():
+                continue
+            d = rel[inside] / np.linalg.norm(rel[inside], axis=1, keepdims=True)
+            y = sh_basis(d)
+            t = np.einsum("mck,mk->mc", c[inside][:, :, 3:15], y[:, 3:15])
+            phi = np.concatenate([np.full((len(y), 1), kShC0), y[:, 0:3]], axis=1)
+            gram[inside] += phi[:, :, None] * phi[:, None, :]
+            rhs[inside] += phi[:, :, None] * t[:, None, :]
+            views[inside] += 1
+        seen = views > 0
+        lam = np.zeros((m, 4, 4))
+        lam[:, 1:, 1:] = (ridge * views)[:, None, None] * np.eye(3)
+        beta = np.linalg.solve(gram + lam + 1e-9 * np.eye(4), rhs)
+        beta[~seen] = 0.0
+        d_dc1[s:s + chunk] = beta
+        d_dc[s:s + chunk] = np.where(seen[:, None], rhs[:, 0, :] / np.maximum(gram[:, 0, 0], 1e-30)[:, None], 0.0)
+    return d_dc, d_dc1
+
+
+def write_sh1_ply(scene, dc, band1, out: Path):
+    """SH 1 PLY (planar per channel: f_rest[ch * 3 + k]) from DC (n, 3) and band 1 (n, 3 channels, 3)."""
+    names = (["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"] + [f"f_rest_{i}" for i in range(9)] + list(scene.keep))
+    rec = np.empty(scene.n, dtype=[(nm, "<f4") for nm in names])
+    for i, a in enumerate(("x", "y", "z")):
+        rec[a] = scene.pos[:, i]
+    for i in range(3):
+        rec[f"f_dc_{i}"] = dc[:, i]
+    for ch in range(3):
+        for k in range(3):
+            rec[f"f_rest_{ch * 3 + k}"] = band1[:, ch, k]
+    for nm, v in scene.keep.items():
+        rec[nm] = v
+    head = (f"ply\nformat binary_little_endian 1.0\nelement vertex {scene.n}\n"
+            + "".join(f"property float {nm}\n" for nm in names) + "end_header\n")
+    with open(out, "wb") as f:
+        f.write(head.encode())
+        f.write(rec.tobytes())
+
+
 def compare(img, ref):
     diff = np.abs(img.astype(np.int16) - ref.astype(np.int16)).max(axis=2)
     return psnr(img, ref), 100.0 * float((diff > 2).mean()), 100.0 * float((diff > 8).mean())
@@ -127,6 +194,9 @@ def main():
     ap.add_argument("--work", required=True, type=Path)
     ap.add_argument("--csv", required=True, type=Path)
     ap.add_argument("--palette", action="store_true", help="also the import's SH 1 palette (auto size)")
+    ap.add_argument("--cameras", type=Path, default=None,
+                    help="directory of <scene>.json (3DGS cameras.json): also refit_dc / refit_dc1 SH 1 packs "
+                         "(DC, or DC + band 1 at ridge 0.01, fitted to bands 2 + 3 at the training cameras)")
     ap.add_argument("--swing", type=float, nargs="+", default=[-25, -12.5, 0, 12.5, 25])
     ap.add_argument("--pull", type=float, nargs="+", default=[1.0, 0.6])
     ap.add_argument("--width", type=int, default=864)
@@ -155,6 +225,20 @@ def main():
                 run([conv, "pack", src, pack] + extra)
         poses = home_poses(exe, packs["sh1"], size, args.swing, args.pull, w / "home.ppm")
         scene = Scene(src)
+        cams_json = args.cameras / f"{name}.json" if args.cameras else None
+        if cams_json is not None and cams_json.exists():
+            refit = {"refit_dc": w / "refit_dc.pspk", "refit_dc1": w / "refit_dc1.pspk"}
+            if not all(p.exists() for p in refit.values()):
+                d_dc, d_dc1 = refit_coefficients(scene, json.loads(cams_json.read_text(encoding="utf-8")))
+                band1 = scene.rest[:, :, 0:3]
+                for variant, dc, b1 in (("refit_dc", scene.dc + d_dc, band1),
+                                        ("refit_dc1", scene.dc + d_dc1[:, 0, :],
+                                         band1 + d_dc1[:, 1:4, :].transpose(0, 2, 1))):
+                    ply = w / f"{variant}.ply"
+                    write_sh1_ply(scene, dc, b1, ply)
+                    run([conv, "pack", ply, refit[variant], "--sh", "1"])
+                    ply.unlink()
+            packs.update(refit)
         print(f"{name}: {scene.n} splats, {len(poses)} poses", flush=True)
         per = {}
         for p, (label, eye, pose) in enumerate(poses):
