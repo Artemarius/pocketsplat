@@ -25,7 +25,7 @@ Lloyd-25 and e-means only.
 Usage:
   python scripts/palette_dims.py dump --palettebench build/tools/palettebench/Release/palettebench.exe \\
       --scene hornedlizard=data/raw/hornedlizard.ply --work bench-out/palette-dims/sh3
-  python scripts/palette_dims.py run --palettebench E:/.../palettebench.exe --work bench-out/palette-dims/sh3 \\
+  python scripts/palette_dims.py run --palettebench build/tools/palettebench/Release/palettebench.exe --work bench-out/palette-dims/sh3 \\
       --scenes hornedlizard,beetle --k 4096 --seed 1,2,3 --threads 4 --low-priority \\
       --csv docs/benchmarks/palette-dims-<hash>-<date>.csv
   python scripts/palette_dims.py summary docs/benchmarks/palette-dims-<hash>-<date>.csv [--markdown]
@@ -55,7 +55,7 @@ def dump(args) -> int:
         if out.exists() and not args.force:
             print(f"{name}: {out} exists")
             continue
-        subprocess.run([args.palettebench, src, "--write-sh3", str(out)], check=True)
+        subprocess.run([str(Path(args.palettebench).resolve()), src, "--write-sh3", str(out)], check=True)
     return 0
 
 
@@ -104,7 +104,7 @@ def run(args) -> int:
                             if todo:
                                 jobs.append(("emeans", law, ",".join(todo)))
                     for trainer, law, epochs in jobs:
-                        command = [args.palettebench, str(sh3), "--bands", bands, "--trainer", trainer, "--k", k,
+                        command = [str(Path(args.palettebench).resolve()), str(sh3), "--bands", bands, "--trainer", trainer, "--k", k,
                                    "--seed", seed, "--epochs", epochs, "--batch-law", law,
                                    "--threads", str(args.threads), "--label", args.label]
                         started = time.monotonic()
@@ -225,7 +225,7 @@ def main() -> int:
     p.add_argument("--force", action="store_true")
     p.set_defaults(fn=dump)
     p = sub.add_parser("run")
-    p.add_argument("--palettebench", required=True, help="absolute path (Windows CreateProcess)")
+    p.add_argument("--palettebench", required=True)
     p.add_argument("--work", required=True)
     p.add_argument("--scenes", required=True, help="comma-separated names of <work>/<name>.sh3, run in this order")
     p.add_argument("--k", default="4096")
