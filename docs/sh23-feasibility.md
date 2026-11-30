@@ -13,7 +13,9 @@ today's SH 1 is **25.8–31.3 dB** from the SH 3 image at the app's start view, 
 metal sculpture. Glossy metal, glass and the tone of large surfaces show it. SH 0 is only 1–3 dB
 further away, and the palette adds at most 0.14 dB. A refit of DC and band 1 at import gains only
 1.3–2.7 dB and not consistently (§6). Storing SH 3 directly would cost ≈ 2.7× the GPU memory per
-splat (§7). The reference is the trained SH 3 model, not the real scene.
+splat (§7). The reference is the trained SH 3 model, not the real scene. **Decision (owner,
+2026-11-30): PocketSplat stays at SH 1** (§9). Specular reflections are the visible loss, too small
+to notice reliably on a phone screen (§8).
 
 ## 1. Method
 
@@ -258,19 +260,31 @@ S24 Ultra:
 * **A palette for the whole SH 3 vector** (d = 45) would keep today's memory: one 16-bit index per
   splat, as for SH 1. Its image cost is the open question of Phase 11 item 2.
 
-## 8. What is open
+## 8. In motion
 
-1. **Is SH 3 worth an ADR?** The owner's view of the still images (2026-11-30): the difference is
-   tolerable on every scene, and only hornedlizard's polished metal is noticeable to the naked eye.
-   Side-by-side animations (exact SH 3 against SH 1, swinging ±15° about the home view;
-   `scripts/make_sh23_split.py`) show whether motion makes it more visible.
-2. **Phase 11 item 2** (e-means against Lloyd at d = 15, 21, 45) measures the one cheap way to ship
-   SH 3, a palette of the whole vector, if the owner wants it.
+The still images (§5) hide what view-dependent colour does best: change with the view. These
+animations swing the camera ±15° about the home view. The left side is the exact SH 3 image of every
+frame, baked into the SH 0 pack's colour bytes per frame; it matches the §5 bake at 87–89 dB. The
+right side is today's direct SH 1 pack (`scripts/make_sh23_split.py`; open-licence scenes only).
 
-**Gate for the owner.**
-* Truncating SH 3 to SH 1 is measurable at the start view: 26–31 dB, 19 dB on polished metal.
-  Glossy and glass surfaces are where it is visible.
-* A refit at import does not fix it.
-* Storing SH 3 directly costs about 2.7× the memory per splat.
-* A palette would avoid that; its image cost is unmeasured.
-* Lifting constraint #1 needs an ADR and the owner's decision.
+![hornedlizard swinging about its home view: exact SH 3 on the left, today's SH 1 on the right. On the left, reflections and specular highlights move across the polished steel as the camera turns; on the right the steel keeps a flatter, uniform sheen](media/sh23-hornedlizard-swing.webp)
+
+![beetle swinging about its home view: exact SH 3 on the left, SH 1 on the right. The reflections on the car's roof and windows and the tint of the foliage change with the angle on the left; on the right they change less](media/sh23-beetle-swing.webp)
+
+![museum1 swinging about its home view: exact SH 3 on the left, SH 1 on the right. The left side has cooler shading and slightly more contrast in the folds of the marble](media/sh23-museum1-swing.webp)
+
+The owner's reading (2026-11-30): with SH 3, contrast and detail are slightly better and reflections
+are noticeably better, specular ones most of all: hornedlizard's steel and the roofs of the cars
+(beetle, jimny). On a large high-resolution screen this would show more. On a phone screen, the
+display PocketSplat is built for, it is not enough to notice reliably.
+
+## 9. Decision
+
+**PocketSplat stays at SH 1** (owner, 2026-11-30). Constraint #1 is unchanged, and no ADR is
+needed. Against an SH 3 renderer, today's format saves:
+* about 2.7× the GPU memory per splat, and with it the scene size on the Adreno 750 (§7);
+* an estimated 4–9 % of the frame;
+
+and loses specular reflections that a phone screen does not show reliably. The refit at import is a
+negative result (§6). Phase 11 item 2 (palette training at d = 15, 21, 45) existed only to find a
+cheap way to ship SH 3, so it is not needed.
