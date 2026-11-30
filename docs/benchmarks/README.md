@@ -233,6 +233,11 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
 - `palette-threshold-import-<device>-<hash>-<date>.csv` — the 1 M threshold re-check (S37): "all" imports
   at 16,384 entries (`forced` 1 = bench toggle `debug.pocketsplat.palette_entries`) and at the default rule,
   with the `palette-gpu-import-default` columns plus `palette`, the trainer times and mse.
+- `sh23-energy-<hash>-<date>.csv` — `scripts/sh_energy.py` (Phase 11, desktop): per scene of `data/manifest.json`, SH band energy
+  over the whole sphere (Parseval), unweighted (`_u`) and opacity-weighted (`_w`), as RMS in 8-bit levels per channel, the share of
+  bands 2 + 3, colour-PSNR proxies (not image PSNR), per-splat percentiles and the share of all-zero bands.
+- `sh23-energy-observed-<hash>-<date>.csv` — the same at the training cameras' directions (INRIA `cameras.json`, 200,000 splats
+  per scene, no occlusion test), with the held-out DC + band 1 and DC-only refit scores and their whole-sphere cost, one row per ridge.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
