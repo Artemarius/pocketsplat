@@ -34,6 +34,7 @@ stdlib only.
 """
 import argparse
 import csv
+import math
 import subprocess
 import sys
 import time
@@ -44,6 +45,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from palette_ab import build_hash, lower_priority  # noqa: E402
 
 DIMS = {"1": 9, "2": 15, "3": 21, "123": 45}
+
+
+def levels(sq: float) -> float:
+    """Squared SH coefficient distance -> RMS colour change over all directions, per channel, in
+    8-bit levels: Parseval with the orthonormal basis (mean over the sphere = sum c^2 / 4 pi), the
+    three channels averaged (scripts/sh_energy.py, docs/sh23-feasibility.md use the same unit)."""
+    return 255.0 * math.sqrt(max(sq, 0.0) / (4.0 * math.pi * 3.0))
 
 
 def dump(args) -> int:
@@ -154,8 +162,10 @@ def summary(args) -> int:
         count = int(next(iter(ref.values()))["count"])
         lloyd_pairs = 25 * count * k
         variance = float(next(iter(ref.values()))["variance"])
+        energy = float(next(iter(ref.values()))["energy"])
         line = {"scene": scene.removesuffix(".sh3"), "d": DIMS[bands], "k": k, "seeds": len(ref),
                 "count": count, "fvu_l25": mean(loss_ref.values()) / variance,
+                "signal_levels": levels(energy), "err_l25_levels": levels(mean(loss_ref.values())),
                 "dead_l25": mean(int(r["dead"]) for r in ref.values())}
         for e in (3, 10):
             ratios = [float(t["mse"]) / loss_ref[s] for s in ref
@@ -174,6 +184,7 @@ def summary(args) -> int:
                 line[tag + "_work"] = mean(int(r["pairs"]) for _, r in rs if r is not None) / lloyd_pairs
                 line[tag + "_dead"] = mean(int(r["dead"]) for _, r in rs if r is not None)
                 line[tag + "_batch"] = int(next(r for _, r in rs if r is not None)["batch"])
+                line[tag + "_levels"] = levels(mean(float(r["mse"]) for _, r in rs if r is not None))
                 if e == 3:
                     eq = [float(r["mse"]) / float(t["mse"]) for s, r in rs if r is not None
                           and (t := get(scene, bands, k, s, "lloyd", "-", "trace", 3)) is not None]
@@ -185,13 +196,15 @@ def summary(args) -> int:
 
     if args.markdown:
         print("| Scene | d | k | Lloyd-3 | Lloyd-10 | e-means-1 | e-means-2 | **e-means-3** | e-means-5 | "
-              "e-means-3 / Lloyd-3 | Unused L-25 / e-3 | Lloyd-25 loss / variance |")
-        print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+              "e-means-3 / Lloyd-3 | Unused L-25 / e-3 | Lloyd-25 loss / variance | "
+              "Band RMS / palette error L-25, e-3 (levels) |")
+        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for t in table:
             print(f"| {t['scene']} | {t['d']} | {t['k']:,} | {f(t.get('lloyd3'))} | {f(t.get('lloyd10'))} | "
                   f"{f(t.get('em1'))} | {f(t.get('em2'))} | **{f(t.get('em3'))}** | {f(t.get('em5'))} | "
                   f"{f(t.get('em3_vs_lloyd3'))} | {f(t['dead_l25'], '{:.0f}')} / {f(t.get('em3_dead'), '{:.0f}')} | "
-                  f"{f(t['fvu_l25'], '{:.4f}')} |")
+                  f"{f(t['fvu_l25'], '{:.4f}')} | {f(t['signal_levels'], '{:.1f}')} / "
+                  f"{f(t['err_l25_levels'], '{:.2f}')}, {f(t.get('em3_levels'), '{:.2f}')} |")
         extra = [t for t in table if any(key.startswith("em3_knee") for key in t)]
         if extra:
             print("\n| Scene | d | k | e-means-3, reference law (batch) | e-means-3, other law (batch) |")
@@ -203,14 +216,16 @@ def summary(args) -> int:
         return 0
     for t in table:
         print(f"\n{t['scene']} d {t['d']} k {t['k']} ({t['seeds']} seeds, {t['count']:,} vectors): "
-              f"Lloyd-25 loss / variance {t['fvu_l25']:.4f}, unused {t['dead_l25']:.0f}")
+              f"Lloyd-25 loss / variance {t['fvu_l25']:.4f}, unused {t['dead_l25']:.0f}; band RMS "
+              f"{t['signal_levels']:.1f} levels, Lloyd-25 palette error {t['err_l25_levels']:.2f} levels")
         print(f"  Lloyd-3 {f(t.get('lloyd3'))}  Lloyd-10 {f(t.get('lloyd10'))}")
         for key in sorted(k for k in t if k.startswith("em") and k.count("_") <= 1 and not k.endswith(
-                ("_worst", "_work", "_dead", "_batch"))):
+                ("_worst", "_work", "_dead", "_batch", "_levels"))):
             if key.endswith("_vs_lloyd3"):
                 continue
             print(f"  {key:>12} {f(t[key])} worst {f(t.get(key + '_worst'))} work {f(t.get(key + '_work'))} "
-                  f"unused {f(t.get(key + '_dead'), '{:.0f}')} batch {t.get(key + '_batch')}"
+                  f"unused {f(t.get(key + '_dead'), '{:.0f}')} batch {t.get(key + '_batch')} "
+                  f"error {f(t.get(key + '_levels'), '{:.2f}')} lv"
                   + (f"  vs Lloyd-3 {f(t.get(key + '_vs_lloyd3'))}" if key + "_vs_lloyd3" in t else ""))
     return 0
 
