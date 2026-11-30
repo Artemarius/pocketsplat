@@ -241,6 +241,8 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
 - `sh23-image-<hash>-<date>.csv` — `scripts/sh23_image_ab.py`: exact SH 3 images (each splat's SH 3 colour baked toward the pose's
   camera into SH 0) against SH 1, SH 1 + palette and SH 0 at 10 home-view poses per scene: PSNR min / mean / per pose, share of pixels off by
   > 2 and > 8 levels; `bake1_vs_sh1` = the bake's control (band 1 baked against the direct SH 1 render).
+- `sh23-refit-<hash>-<date>.csv` — the same with `--cameras`: `refit_dc` / `refit_dc1` = SH 1 packs whose DC (and band 1) absorb bands
+  2 + 3 at the training cameras' directions (scenes with a `cameras.json`).
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map

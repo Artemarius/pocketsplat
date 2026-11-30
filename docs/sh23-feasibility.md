@@ -11,8 +11,9 @@ band. At the directions the capture saw, truncation moves a splat's colour by **
 (8-bit), 2.6–3.5× what band 1 contributes. In images, measured exactly with our own renderer (§5),
 today's SH 1 is **25.8–31.3 dB** from the SH 3 image at the app's start view, and 19.3 dB on a polished
 metal sculpture. Glossy metal, glass and the tone of large surfaces show it. SH 0 is only 1–3 dB
-further away, and the palette adds at most 0.14 dB. The reference is the trained SH 3 model, not the
-real scene.
+further away, and the palette adds at most 0.14 dB. A refit of DC and band 1 at import gains only
+1.3–2.7 dB and not consistently (§6). Storing SH 3 directly would cost ≈ 2.7× the GPU memory per
+splat (§7). The reference is the trained SH 3 model, not the real scene.
 
 ## 1. Method
 
@@ -201,16 +202,75 @@ map with no hand-picking, enlarged × 3 (`scripts/make_sh23_media.py`). Open-lic
 
 <img alt="museum1 at the home view: the marble relief. The SH 3 image has cooler, darker blue-grey shading in the folds; the SH 1 render (27.03 dB) is warmer and flatter, and the error map shows differences of 8 or more levels over much of the relief. SH 0: 26.10 dB. The crop at the top edge: 22.0 dB, a brightness offset" src="media/sh23-museum1-home.webp" width="846">
 
-## 6. What is open and the next step
+## 6. A refit at import: a small, inconsistent gain (negative result)
 
-1. **A refit image test.** §4 measured per-splat colour only. The same pipeline can bake a DC-only
-   and a DC + band 1 refit for the scenes with cameras (truck, garden and bonsai locally; numbers only,
-   no committed renders). It would show whether a better SH 1 at import closes most of §5's gap, or
-   whether only SH 2/3 can.
-2. **Phase 11 item 2** (e-means against Lloyd at d = 15, 21, 45) only matters if SH 3 could ship.
-   It waits for the refit answer.
+§4 showed that per splat, a least-squares change of DC (and band 1) can absorb much of what bands
+2–3 add at the training cameras' directions. `sh23_image_ab.py --cameras` measures what that buys in
+images.
+* **Setup:** refit SH 1 packs fitted on every training camera (`refit_dc`: DC only; `refit_dc1`:
+  DC + band 1 at ridge 0.01). They are rendered at the same 10 home-view poses against the exact SH 3
+  image.
+* **Scenes:** the three local scenes with cameras. Numbers only, no committed renders (INRIA
+  licence).
+* **Source:** `benchmarks/sh23-refit-d1c6a2e-2026-11-30.csv`. The bake control is ≥ 53.7 dB again.
 
-**Gate for the owner.** Truncating SH 3 to SH 1 is visible at the app's start view: 26–31 dB on most
-scenes, 19 dB on polished metal. This is far more than any loss the project has accepted, and most of
-it is not recovered by band 1 as trained. Whether to lift constraint #1, or first try a refit at
-import, is the owner's call; neither should follow from this note alone.
+Mean PSNR over the 10 poses (worst pose):
+
+| Scene | SH 1 (today) | Refit DC | Refit DC + band 1 | SH 0 |
+|---|---|---|---|---|
+| bonsai | 30.3 (28.2) | 30.9 (27.7) | **32.3** (28.4) | 26.9 |
+| truck | 28.1 (26.3) | **30.9** (28.3) | 29.1 (26.8) | 26.5 |
+| garden | 28.7 (27.7) | 28.1 (26.6) | **30.0** (28.8) | 26.2 |
+
+* The best refit gains **+1.3 to +2.7 dB**, and no variant wins everywhere. DC-only is best on
+  truck but loses 0.7 dB on garden. DC + band 1 is best on bonsai and garden but well behind DC-only
+  on truck, where the fitted slopes generalize poorly from the training views to the home view.
+* Even the best refit stays **29–32 dB from SH 3**. Most of what bands 2–3 do at these views cannot
+  be expressed in DC and band 1, whatever their values.
+* A refit also needs the capture's cameras, which most user files do not carry.
+
+**Disposition:** no refit at import. The per-splat gain at the training views (§4) does not carry
+over to the views the app shows.
+
+## 7. What SH 3 would cost
+
+GPU-resident bytes per splat (`splatcore::gpu_bytes_per_splat`, ADR-0018) and what they mean on the
+S24 Ultra:
+
+| Storage | GPU bytes / splat | Scene limit, S24 Ultra at 3.7 GB free | Preprocess |
+|---|---|---|---|
+| SH 1 palette (today's default) | 29 | 27.7 M (measured, ADR-0018) | baseline |
+| Direct SH 1 | 41 | ≈ 19.6 M | +2–4 % (measured, ADR-0017 gate C) |
+| Direct SH 3, same snorm8 coding (45 B → 48 B) | ≈ 77 | ≈ 10.4 M | ≈ +12–24 % (extrapolated) |
+| SH 3 palette (one 16-bit index, d = 45 entries) | ≈ 29 + table (3 MB at 65,536) | ≈ 27 M | SH 3 arithmetic only |
+
+* **Scene limits.** The direct SH 1 and SH 3 limits are the ADR-0018 memory model (the 27.7 M
+  budget, less 72 B per visible slot and 32 MB slack) divided by the per-splat bytes. They are
+  estimates, not runs.
+* **Preprocess.** The SH 3 cost scales the measured direct SH 1 cost (+12 B → +2–4 %, or +3–6 %
+  over SH 0) by bytes read: +48 B. The 750 also evaluates 15 basis functions instead of 3, and
+  arithmetic changes on it must be timed (CLAUDE.md, the constant-table trap). Preprocess is about
+  3.9 of 10.6 ms of a stump frame on the S24 Ultra, so the frame would be ≈ 4–9 % slower: an estimate
+  to measure, not a result.
+* **Pack files** grow the same way: 28 → ≈ 76 B per splat stored directly.
+* **What dropping SH 3 buys today** is therefore mainly memory: ≈ 2.7× more splats per scene on
+  the 750 and ≈ 2.7× smaller packs than direct SH 3, plus an estimated 4–9 % of frame time.
+* **A palette for the whole SH 3 vector** (d = 45) would keep today's memory: one 16-bit index per
+  splat, as for SH 1. Its image cost is the open question of Phase 11 item 2.
+
+## 8. What is open
+
+1. **Is SH 3 worth an ADR?** The owner's view of the still images (2026-11-30): the difference is
+   tolerable on every scene, and only hornedlizard's polished metal is noticeable to the naked eye.
+   Side-by-side animations (exact SH 3 against SH 1, swinging ±15° about the home view;
+   `scripts/make_sh23_split.py`) show whether motion makes it more visible.
+2. **Phase 11 item 2** (e-means against Lloyd at d = 15, 21, 45) measures the one cheap way to ship
+   SH 3, a palette of the whole vector, if the owner wants it.
+
+**Gate for the owner.**
+* Truncating SH 3 to SH 1 is measurable at the start view: 26–31 dB, 19 dB on polished metal.
+  Glossy and glass surfaces are where it is visible.
+* A refit at import does not fix it.
+* Storing SH 3 directly costs about 2.7× the memory per splat.
+* A palette would avoid that; its image cost is unmeasured.
+* Lifting constraint #1 needs an ADR and the owner's decision.
