@@ -5,15 +5,14 @@ Nothing here enters the renderer, the pack format, the app or a default. PocketS
 degree 0 and 1 and truncates degree-3 inputs on import. This note measures what that truncation
 removes from the trained SH 3 models we import.
 
-**The result in one paragraph.** In every trained scene, bands 2 and 3 carry most of the
-view-dependent colour energy: **73–87 %** on 24 trained scenes from six sources. Their energy per
-coefficient does not fall with the band; it rises. At the directions the capture actually saw (13
-INRIA scenes, training cameras), truncation moves a splat's colour by **14–32 RMS levels** (8-bit),
-2.6–3.5× what band 1 contributes. For scale: the palette difference the owner judged negligible
-(4,096 against 16,384 entries) is about 1.5 levels in the same units. These numbers measure how far
-truncation moves a splat from its SH 3 model. They do not measure fidelity to the real scene or
-image error. A cheap exact image test is possible with our own renderer (§5). It decides whether
-any of this is visible.
+**The result.** In every trained scene, bands 2 and 3 carry most of the view-dependent colour
+energy: **73–87 %** on 24 trained scenes from six sources, with energy per coefficient rising with the
+band. At the directions the capture saw, truncation moves a splat's colour by **14–32 RMS levels**
+(8-bit), 2.6–3.5× what band 1 contributes. In images, measured exactly with our own renderer (§5),
+today's SH 1 is **25.8–31.3 dB** from the SH 3 image at the app's start view, and 19.3 dB on a polished
+metal sculpture. Glossy metal, glass and the tone of large surfaces show it. SH 0 is only 1–3 dB
+further away, and the palette adds at most 0.14 dB. The reference is the trained SH 3 model, not the
+real scene.
 
 ## 1. Method
 
@@ -46,7 +45,7 @@ the order of `coords.cpp`'s parity table, band 1 as the renderer's `splat_prepro
 
 Sources: `benchmarks/sh23-energy-07abf4d-2026-11-30.csv` (whole sphere, every SH ≥ 1 PLY of
 `data/manifest.json`) and `benchmarks/sh23-energy-observed-07abf4d-2026-11-30.csv` (13 INRIA scenes,
-ridge 0 and 0.01). Scene names only. Every figure here is a number, not a render.
+ridge 0 and 0.01). Scene names only. The rendered figures (§5) show open-licence scenes only.
 
 ## 2. Whole sphere: bands 2 and 3 hold most of the view-dependent energy
 
@@ -120,7 +119,7 @@ every scene.
   partly average out. On the six scenes where SH 0 was rendered against SH 1, image mean PSNR at the
   gate A poses was 6.8–12.3 dB above the whole-sphere band-1 proxy (`sh0` rows of
   `palette-quality-c6f0a7f-2026-11-19.csv` against the same proxy on the same splats). That offset
-  is not transferable to observed directions, so no image PSNR is quoted for truncation.
+  is not transferable to observed directions. §5 measures the images directly instead.
 
 ## 4. A refit helps at the captured views and costs elsewhere
 
@@ -137,18 +136,81 @@ and never-seen directions. It also needs the capture's cameras, which most user 
 virtual capture (ADR-0015) could stand in. It would change conversion, so it is an option for an
 ADR, not a change.
 
-## 5. What is still open and the next step
+## 5. Images: today's SH 1 against the exact SH 3 image
 
-1. **Is any of this visible?** The 3DGS renderer evaluates SH once per splat, toward the camera
-   centre. So for one fixed pose, baking each splat's full SH 3 colour toward that camera into an
-   SH 0 cloud lets *our* renderer draw the exact SH 3 image at that pose, with no SH 3 renderer and
-   no external tool. The proposed test: the home-view poses of open-licence scenes (museum1,
-   giraffes_statue, jimny, beetle), comparing SH 3 (baked), today's SH 1 truncation and SH 0, as
-   PSNR and error maps. A refit variant is possible only for scenes with cameras (the INRIA scenes
-   locally, and their renders are not for committing).
+**Method** (`scripts/sh23_image_ab.py`). The renderer evaluates a splat's SH once, toward the camera
+centre (`splat_preprocess.comp`), so a splat's colour depends on the camera position only. For one
+pose, each splat's full SH 3 colour toward that camera, written as an SH 0 DC colour, renders the
+SH 3 image of that pose exactly with *our* renderer. No SH 3 renderer and no external tool are
+involved.
+* The baked colour is `clamp(clamp(0.5 + C0 f_dc) + v1 + v2 + v3)`. The inner clamp mirrors the
+  pack's 8-bit DC, so the SH 3 image and today's SH 1 differ by bands 2 and 3 only.
+* **Control:** band 1 alone, baked the same way, reproduces the direct SH 1 render at **≥ 53.3 dB**
+  on every pose of every scene. That is 8-bit rounding, so the bake and the frame conversion are exact.
+* **Sign check** (bands 2–3 are not covered by the control): real spherical harmonics built
+  independently from scipy's complex ones match all 15 basis functions in magnitude. The sign differs
+  only for odd m, in every band, band 1 included. 3DGS's convention is one rule across the bands, and
+  band 1 is verified against the renderer.
+* **Setup:**
+  * raw SH 3 PLYs, all splats, no cleaning, identical splats in every variant;
+  * the app's home view for the portrait phone frame (ADR-0014), swung −25° to +25° about the up
+    axis at the home distance and at 0.6 of it: 10 poses;
+  * 864 × 1872, 32-bit sort keys, no contribution cull;
+  * whole-frame PSNR against the SH 3 image.
+
+  Source: `benchmarks/sh23-image-4c2cb4a-2026-11-30.csv`.
+
+| Scene | Splats | SH 1 (today), mean (worst) | SH 1 + palette | SH 0 | Pixels off by > 8 levels, SH 1 / SH 0 |
+|---|---|---|---|---|---|
+| room300k | 0.30 M | 31.3 (29.4) | 31.3 | 30.1 | 22 % / 28 % |
+| bonsai | 1.24 M | 30.3 (28.2) | 30.2 | 26.9 | 33 % / 50 % |
+| beetle | 2.07 M | 28.9 (27.5) | 28.8 | 27.3 | 45 % / 56 % |
+| garden | 5.83 M | 28.7 (27.7) | 28.6 | 26.2 | 45 % / 54 % |
+| truck | 2.54 M | 28.1 (26.3) | 28.0 | 26.5 | 47 % / 55 % |
+| racoonfamily (SPZ) | 0.93 M | 27.3 (26.1) | 27.3 | 24.7 | 51 % / 68 % |
+| museum1 | 0.32 M | 27.1 (26.7) | 27.1 | 25.8 | 66 % / 72 % |
+| giraffes_statue | 3.00 M | 26.8 (25.6) | 26.7 | 24.9 | 57 % / 66 % |
+| jimny | 1.12 M | 25.8 (24.9) | 25.8 | 24.8 | 47 % / 52 % |
+| hornedlizard (SPZ) | 0.79 M | **19.3** (18.2) | 19.3 | 16.6 | 70 % / 76 % |
+
+* **Truncation is visible.** Today's SH 1 is 25.8–31.3 dB from the SH 3 image at the home view, and
+  hornedlizard is at 19.3 dB. For scale: SH 0 against SH 1 was 29.6–38.7 dB (ADR-0017, "not a free
+  substitute"), and the two palette sizes differ by about 1 dB at 46–48 dB.
+* **SH 1 recovers little of it.** SH 0 is only 1.0–3.4 dB further away. The band 1 that the
+  trainer fitted together with bands 2–3 is not, on its own, the best SH 1 for this view (§4).
+* **The palette is not the problem.** It adds at most 0.14 dB to the distance from SH 3.
+* **Where it shows** (figures below):
+  * polished and glossy materials: hornedlizard's stainless steel loses its highlights and turns
+    matte grey;
+  * glass: beetle's windows, their reflections and the interior behind them;
+  * the tone of large surfaces: museum1's marble is cooler and darker in SH 3, warmer and flatter in
+    SH 1.
+
+  Diffuse paint, paving and foliage change little.
+* **What this does not say.** The reference is the trained SH 3 model, not the real scene: no
+  ground-truth photos are involved. Some of the difference may be fitted noise of the training views
+  (the rising spectrum, §2). Whole-frame PSNR also depends on how much of the frame the scene fills.
+
+Per-pixel error against the SH 3 image at the home view, one shared colour scale (0–24 levels), over
+the reference in dimmed grey. Below: the window where SH 1's error is largest, chosen from the error
+map with no hand-picking, enlarged × 3 (`scripts/make_sh23_media.py`). Open-licence scenes only.
+
+<img alt="hornedlizard at the home view: the exact SH 3 image of the polished steel sculpture shows bright specular highlights and reflections on its spiny back; today's SH 1 render (20.21 dB) shows the same shape in flat matte grey. The SH 1 error map is saturated over most of the sculpture; SH 0 is at 17.59 dB. The crop on the lit ridge: 13.2 dB" src="media/sh23-hornedlizard-home.webp" width="846">
+
+<img alt="beetle at the home view: the rusty blue car among garden-centre plants. SH 1 (29.66 dB) differs from the SH 3 image mostly in the car's windows, where reflections and the interior behind the glass change, and in scattered spots in the foliage; the painted body and the paving barely change. SH 0: 28.02 dB. The crop in the rear side window: 23.5 dB" src="media/sh23-beetle-home.webp" width="846">
+
+<img alt="museum1 at the home view: the marble relief. The SH 3 image has cooler, darker blue-grey shading in the folds; the SH 1 render (27.03 dB) is warmer and flatter, and the error map shows differences of 8 or more levels over much of the relief. SH 0: 26.10 dB. The crop at the top edge: 22.0 dB, a brightness offset" src="media/sh23-museum1-home.webp" width="846">
+
+## 6. What is open and the next step
+
+1. **A refit image test.** §4 measured per-splat colour only. The same pipeline can bake a DC-only
+   and a DC + band 1 refit for the scenes with cameras (truck, garden and bonsai locally; numbers only,
+   no committed renders). It would show whether a better SH 1 at import closes most of §5's gap, or
+   whether only SH 2/3 can.
 2. **Phase 11 item 2** (e-means against Lloyd at d = 15, 21, 45) only matters if SH 3 could ship.
-   It waits for item 1's image evidence.
+   It waits for the refit answer.
 
-**Gate for the owner:** the energy says bands 2–3 are large and that truncation moves splat colour
-far more than any change the project has accepted so far. Whether that is visible, and whether it is
-fidelity or fitted noise, needs the baked-pose image test before any ADR on constraint #1.
+**Gate for the owner.** Truncating SH 3 to SH 1 is visible at the app's start view: 26–31 dB on most
+scenes, 19 dB on polished metal. This is far more than any loss the project has accepted, and most of
+it is not recovered by band 1 as trained. Whether to lift constraint #1, or first try a refit at
+import, is the owner's call; neither should follow from this note alone.
