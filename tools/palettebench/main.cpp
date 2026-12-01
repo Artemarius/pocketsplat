@@ -74,6 +74,8 @@ void usage() {
                  "  --bands LIST          1, 2, 3, 123, ... (default 1): SH bands that form the vector\n"
                  "  --trainer LIST        lloyd,emeans here (lloyd also writes a 'trace' row per epoch)\n"
                  "  --batch-law LIST      auto,knee,knee8 (default auto: knee / 8 up to d = 16, knee above)\n"
+                 "  --write-snapped FILE  one run only: write the input .sh3 with the bands' columns\n"
+                 "                        replaced by their palette entries (same order)\n"
                  "  --check-production    bands 1 only: also train with splatcore and require identical\n"
                  "                        palettes and labels (exit 1 otherwise)\n"
                  "  palettebench --self-test    d-generic trainers against splatcore on synthetic data\n"
@@ -421,6 +423,7 @@ struct NdOptions {
     double alpha0 = 0.0;
     bool check_production = false;
     std::string csv_path, label;
+    std::string write_snapped;  // one run only: the input with the bands' columns snapped to the palette
 };
 
 // The d-generic runs over a .sh3 file: every band list x k x law x trainer x epochs x seed.
@@ -456,6 +459,12 @@ int run_nd(const std::string& input, const NdOptions& o) {
     const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
     const unsigned threads = o.threads != 0 ? static_cast<unsigned>(o.threads) : hw;
     int status = 0;
+    if (!o.write_snapped.empty() &&
+        o.bands.size() * o.ks.size() * o.laws.size() * o.trainers.size() * o.epochs.size() * o.seeds.size() !=
+            1) {
+        std::fprintf(stderr, "palettebench: --write-snapped takes exactly one run\n");
+        return 1;
+    }
     for (const std::string& bands : o.bands) {
         std::vector<std::uint32_t> columns;
         if (!band_columns(bands, columns)) {
@@ -517,6 +526,20 @@ int run_nd(const std::string& input, const NdOptions& o) {
                                 prefix, st.batch, st.alpha0, st.updates, st.revived, st.epochs_run, st.pairs,
                                 st.mse, st.dead, st.used_entropy, energy, variance, st.train_ms, st.wall_ms);
                             emit(row);
+                            if (!o.write_snapped.empty()) {
+                                std::vector<float> snapped = sh3;
+                                for (std::size_t i = 0; i < count; ++i) {
+                                    const float* c =
+                                        p.centroids.data() + static_cast<std::size_t>(dims) * p.labels[i];
+                                    for (std::size_t d = 0; d < dims; ++d)
+                                        snapped[i * kSh3Dims + columns[d]] = c[d];
+                                }
+                                if (!write_vectors(o.write_snapped, kMagic3, kSh3Dims, snapped)) {
+                                    std::fprintf(stderr, "palettebench: cannot write %s\n",
+                                                 o.write_snapped.c_str());
+                                    return 1;
+                                }
+                            }
                             if (o.check_production) {
                                 std::string why;
                                 const bool same = dims == splatcore::kSh1Dims &&
@@ -566,6 +589,8 @@ int main(int argc, char** argv) {
         bool ok = true;
         if (arg == "--write-sh1") {
             write_path = value;
+        } else if (arg == "--write-snapped") {
+            nd.write_snapped = value;
         } else if (arg == "--write-sh3") {
             write_sh3_path = value;
         } else if (arg == "--bands") {

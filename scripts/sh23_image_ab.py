@@ -22,6 +22,13 @@ Pipeline per scene (raw SH 3 PLY, no cleaning, identical splats in every variant
                    into an SH 0 PLY and packed (the DC clamp mirrors the pack's 8-bit DC, so sh3 and
                    sh1 differ by bands 2 and 3 only)
             bake1  the same with band 1 only: must reproduce sh1 (the bake's control)
+  with --sh3-palette K (Phase 11 item 2 follow-up, docs/e-means-vs-lloyd.md): SH 3 through a palette,
+  trained by tools/palettebench (e-means, 3 epochs, --palette-seed) on the scene's 45 SH 1-3
+  coefficients per splat, then baked per pose like sh3:
+            sh3pal      one palette of K entries over the whole 45-number vector (one 16-bit index)
+            sh3palband  one palette of K entries per band (9, 15, 21 numbers; three indices)
+           The palettes are trained in the PLY's own order and frame (RDF; the RUB conversion only
+           flips signs, which keeps every distance), so their random draws differ from an import's.
 Each variant is compared against sh3 at every pose: PSNR (whole frame), and the share of pixels off
 by more than 2 and 8 levels. bake1 is compared against sh1. Renders (PPM) stay in --work for figures.
 
@@ -90,8 +97,10 @@ class Scene:
         self.keep = {name: np.asarray(data[name], dtype=np.float32)
                      for name in ["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]}
 
-    def bake(self, eye_rub, bands, out: Path, chunk=1 << 20):
-        """SH 0 PLY whose DC colour is the splat's colour toward eye (renderer frame, RUB) with `bands`."""
+    def bake(self, eye_rub, bands, out: Path, chunk=1 << 20, rest=None):
+        """SH 0 PLY whose DC colour is the splat's colour toward eye (renderer frame, RUB) with `bands`,
+        from `rest` ((n, 3, 15) planar per channel) instead of the PLY's coefficients when given."""
+        rest = self.rest if rest is None else rest
         eye = np.array([eye_rub[0], -eye_rub[1], -eye_rub[2]])  # RUB -> RDF: negate y and z
         base = np.clip(0.5 + kShC0 * self.dc, 0.0, 1.0)
         colour = base.copy()
@@ -100,7 +109,7 @@ class Scene:
             rel = self.pos[s:s + chunk] - eye
             d = rel / np.linalg.norm(rel, axis=1, keepdims=True)
             y = sh_basis(d)[:, ks]
-            colour[s:s + chunk] += np.einsum("nck,nk->nc", self.rest[s:s + chunk][:, :, ks].astype(np.float64), y)
+            colour[s:s + chunk] += np.einsum("nck,nk->nc", rest[s:s + chunk][:, :, ks].astype(np.float64), y)
         colour = np.clip(colour, 0.0, 1.0)
         f_dc = ((colour - 0.5) / kShC0).astype(np.float32)
         names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"] + list(self.keep)
@@ -116,6 +125,47 @@ class Scene:
         with open(out, "wb") as f:
             f.write(head.encode())
             f.write(rec.tobytes())
+
+
+SH3_MAGIC = b"PSH3"
+
+
+def write_sh3(rest, out: Path):
+    """palettebench's .sh3: 'PSH3', u32 version 1, count, 45, then 45 floats per splat, coefficient-major
+    (c0.rgb c1.rgb ...), from rest (n, 3 channels, 15 coefficients)."""
+    cm = np.ascontiguousarray(rest.transpose(0, 2, 1).reshape(len(rest), 45), dtype="<f4")
+    with open(out, "wb") as f:
+        f.write(SH3_MAGIC + np.array([1, len(rest), 45], dtype="<u4").tobytes())
+        f.write(cm.tobytes())
+
+
+def read_sh3(path: Path):
+    raw = np.fromfile(path, dtype="<f4", offset=16)
+    return np.ascontiguousarray(raw.reshape(-1, 15, 3).transpose(0, 2, 1))
+
+
+def sh3_palettes(scene, w: Path, palettebench: Path, k: int, seed: int, threads: int):
+    """{'sh3pal': rest, 'sh3palband': rest} snapped to e-means-3 palettes of k entries, cached in w."""
+    src = w / "sh3.sh3"
+    plan = {"sh3pal": [("123", src)], "sh3palband": [("1", src), ("2", None), ("3", None)]}
+    out = {}
+    for variant, steps in plan.items():
+        final = w / f"{variant}.k{k}.s{seed}.sh3"
+        if not final.exists():
+            if not src.exists():
+                write_sh3(scene.rest, src)
+            current = src
+            for i, (bands, _) in enumerate(steps):
+                target = final if i == len(steps) - 1 else w / f"{variant}.step{i}.sh3"
+                rows = run([palettebench, current, "--bands", bands, "--trainer", "emeans", "--k", k, "--epochs", 3,
+                            "--seed", seed, "--threads", threads, "--write-snapped", target])
+                mse = rows.strip().splitlines()[-1].split(",")[18]
+                print(f"  {variant} bands {bands}: palette mse {mse}", flush=True)
+                if current != src:
+                    current.unlink()
+                current = target
+        out[variant] = read_sh3(final)
+    return out
 
 
 def refit_coefficients(scene, cams, ridge=0.01, chunk=1 << 19):
@@ -197,6 +247,11 @@ def main():
     ap.add_argument("--cameras", type=Path, default=None,
                     help="directory of <scene>.json (3DGS cameras.json): also refit_dc / refit_dc1 SH 1 packs "
                          "(DC, or DC + band 1 at ridge 0.01, fitted to bands 2 + 3 at the training cameras)")
+    ap.add_argument("--sh3-palette", type=int, default=0,
+                    help="also SH 3 through palettes of this many entries (sh3pal, sh3palband; needs --palettebench)")
+    ap.add_argument("--palettebench", type=Path, default=None)
+    ap.add_argument("--palette-seed", type=int, default=1)
+    ap.add_argument("--palette-threads", type=int, default=4)
     ap.add_argument("--swing", type=float, nargs="+", default=[-25, -12.5, 0, 12.5, 25])
     ap.add_argument("--pull", type=float, nargs="+", default=[1.0, 0.6])
     ap.add_argument("--width", type=int, default=864)
@@ -239,6 +294,10 @@ def main():
                     run([conv, "pack", ply, refit[variant], "--sh", "1"])
                     ply.unlink()
             packs.update(refit)
+        snapped = {}
+        if args.sh3_palette:
+            snapped = sh3_palettes(scene, w, args.palettebench.resolve(), args.sh3_palette, args.palette_seed,
+                                   args.palette_threads)
         print(f"{name}: {scene.n} splats, {len(poses)} poses", flush=True)
         per = {}
         for p, (label, eye, pose) in enumerate(poses):
@@ -247,9 +306,11 @@ def main():
                 out = w / f"{variant}.p{p}.ppm"
                 render(exe, pack, size, pose, out)
                 shots[variant] = read_ppm(out)
-            for variant, bands in (("sh3", (1, 2, 3)), ("bake1", (1,))):
+            baked = [("sh3", (1, 2, 3), None), ("bake1", (1,), None)]
+            baked += [(v, (1, 2, 3), rest) for v, rest in snapped.items()]
+            for variant, bands, rest in baked:
                 ply, pack, out = w / f"{variant}.p{p}.ply", w / f"{variant}.p{p}.pspk", w / f"{variant}.p{p}.ppm"
-                scene.bake(eye, bands, ply)
+                scene.bake(eye, bands, ply, rest=rest)
                 run([conv, "pack", ply, pack, "--sh", "0"])
                 render(exe, pack, size, pose, out)
                 shots[variant] = read_ppm(out)

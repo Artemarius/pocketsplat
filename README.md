@@ -71,7 +71,8 @@ flowchart LR
   SH to degree 1. It removes floaters and degenerate splats, sorts in Morton order and writes a GPU
   pack with conservative chunk bounds. The SH 1 colour terms become a 16-bit index into a palette of
   16,384 vectors for scenes up to 1 M splats and 4,096 above ([why](docs/palette-size.md); v0.5.0:
-  4,096 at every size), trained at import with e-means ([against Lloyd](docs/e-means-vs-lloyd.md)), so an SH 1 scene takes the 28 B per splat of SH 0
+  4,096 at every size), trained at import with e-means, which matches 25 epochs of Lloyd at an eighth of the work, also on
+  the longer vectors of SH bands 2 and 3 ([against Lloyd](docs/e-means-vs-lloyd.md)), so an SH 1 scene takes the 28 B per splat of SH 0
   instead of 40 B ([ADR-0017](docs/decisions/ADR-0017-sh1-palette.md),
   [docs/sh1-palette-research.md](docs/sh1-palette-research.md)).
 * **Frame**: everything after the chunk cull is GPU-driven. The preprocess projects each splat
