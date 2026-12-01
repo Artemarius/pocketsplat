@@ -263,7 +263,8 @@ S24 Ultra:
   4,096 entries it leaves 21–27 % of the vectors' variance, a colour error against exact SH 3 of
   7.5–14.4 levels in this section's unit, about half of today's 14.9–25.6 (raw scenes, unweighted).
   One palette per band (three indices, +4 B per splat) leaves 5.7–9.6 levels. e-means trains either
-  as well as Lloyd-25 at 12 % of the work. Its image cost is not measured yet; the bake of §5 could do it.
+  as well as Lloyd-25 at 12 % of the work. Baked like §5 at the home view, it is 30.0–34.2 dB from exact SH 3
+  (today's SH 1: 19.3–30.1), per-band palettes 36.0–37.7 dB (six scenes, `sh3pal-image-fb133e1`).
 
 ## 8. In motion
 

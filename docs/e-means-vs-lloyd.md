@@ -298,8 +298,67 @@ directions. Squared errors of separate bands add, so the rows follow from the pe
   SH 3 (0.50–0.60 of it), and per-band palettes cut it to about a third (0.31–0.39).
   Whether that shows on a phone screen is the question sh23-feasibility.md answered with images
   and the owner's look: there, SH 1 against exact SH 3 was 26–31 dB at the start view, and the
-  owner kept SH 1. Nothing here changes that decision. These palettes have not been rendered;
-  the per-pose SH 3 bake of sh23-feasibility.md §5 could measure them as images.
+  owner kept SH 1. Nothing here changes that decision. The images below measure the two
+  palettes the same way.
+
+### The same palettes as images
+
+The renderer evaluates a splat's SH once, toward the camera centre, so each splat's SH 3 colour
+toward one camera, baked into its DC colour, renders the exact SH 3 image of that pose with our own
+renderer ([sh23-feasibility.md](sh23-feasibility.md) §5, `scripts/sh23_image_ab.py`). Here the same
+bake runs on each splat's SH 1–3 coefficients after snapping them to a palette:
+
+* **SH 3 palette, 45 numbers**: one e-means-3 palette of 4,096 entries over bands 1–3 together, one
+  16-bit index per splat, today's memory;
+* **SH 3 palette per band**: one 4,096-entry palette for each of bands 1, 2 and 3, three indices
+  (+4 B per splat).
+
+The palettes are trained by palettebench (`--write-snapped`) in the PLY's own order and frame, so their
+random draws differ from the runs above; their losses agree with those runs' seed means to within
+0.3 %.
+Same setup as sh23-feasibility.md §5: raw SH 3 PLYs, the app's home view for the portrait phone frame
+swung −25° to +25° at the home distance and at 0.6 of it (10 poses), 864 × 1872, whole-frame PSNR
+against the exact SH 3 image. The bake's control (band 1 alone against the direct SH 1 render) is
+53.3 dB or more on every pose. `benchmarks/sh3pal-image-fb133e1-2026-12-01.csv`.
+
+| Scene | Splats | SH 1 (today), mean (worst) | SH 3 palette, 45 numbers | SH 3 palette per band | Pixels off by > 8 levels: SH 1 / 45 numbers / per band |
+|---|---|---|---|---|---|
+| hornedlizard (SPZ) | 0.79 M | 19.3 (18.2) | 30.0 (29.3) | 36.0 (34.9) | 70 % / 37 % / 12 % |
+| giraffes_statue | 3.00 M | 26.8 (25.6) | 32.5 (31.1) | 36.4 (35.6) | 57 % / 30 % / 11 % |
+| museum1 | 0.32 M | 27.1 (26.7) | 32.8 (32.2) | 36.4 (35.8) | 66 % / 28 % / 10 % |
+| truck | 2.54 M | 28.1 (26.3) | 33.3 (30.7) | 37.7 (36.1) | 47 % / 20 % / 6 % |
+| beetle | 2.07 M | 28.9 (27.5) | 33.5 (32.8) | 36.6 (35.8) | 45 % / 22 % / 9 % |
+| stump | 4.96 M | 30.1 (29.5) | 34.2 (33.8) | 37.6 (37.1) | 45 % / 18 % / 5 % |
+
+dB against the exact SH 3 image, mean over the 10 poses (worst pose).
+
+* **Both palettes recover most of what SH 1 loses.** The 45-number palette gains 4.2–10.7 dB over
+  today's SH 1 and halves the share of pixels off by more than 8 levels. Per-band palettes gain
+  7.5–16.7 dB, to 36–38 dB on every scene, and leave 5–12 % of pixels off by more than 8 levels.
+* **The order matches the coefficient measure above**: per band ahead of 45 numbers ahead of SH 1,
+  on every scene and pose. The largest gain is where SH 1 loses most, hornedlizard's polished steel.
+* **For scale**: today's SH 1 palette against direct SH 1 is 41.8–52.4 dB (ADR-0017). An SH 3 palette
+  is still a visible step from exact SH 3 in error maps, not a near-lossless substitute as the SH 1
+  palette is for SH 1.
+* **What this does not say**: the reference is the trained SH 3 model, not the real scene, and these
+  are whole-frame numbers at the home view. Shipping either palette would need SH 3 evaluation in the
+  shader and the owner lifting constraint #1 (an ADR); the decision to stay at SH 1 stands.
+
+Per-pixel error against the exact SH 3 image at the home view, one shared colour scale (0–24 levels),
+over the reference in dimmed grey. Below: the window where SH 1's error is largest (white box) and the
+window where the 45-number palette's error is largest (blue box), both chosen from the error maps with
+no hand-picking, enlarged × 3 (`scripts/make_sh3pal_media.py`). Open-licence scenes only.
+
+<img alt="hornedlizard at the home view: the exact SH 3 image of the polished steel sculpture; today's SH 1 error map (20.21 dB) is saturated over most of the steel; the 45-number SH 3 palette (30.40 dB) leaves scattered bright spots; the per-band palettes (36.51 dB) leave a faint purple haze. In the crop on the lit steel, SH 1 is matte grey (12.0 dB), the 45-number palette is close to the bright reference (26.4 dB), the per-band palettes closer still (35.9 dB)" src="media/sh3pal-hornedlizard-home.webp" width="846">
+
+<img alt="beetle at the home view: SH 1's error (29.66 dB) sits in the car's windows and in the foliage; the 45-number palette (33.67 dB) and the per-band palettes (36.56 dB) remove most of it. The crop in the side window: SH 1 22.7 dB, 45-number palette 34.1 dB, per band 38.0 dB. Where the 45-number palette is worst, a table leg in the background, it is 30.5 dB against SH 1's 31.2" src="media/sh3pal-beetle-home.webp" width="846">
+
+<img alt="museum1 at the home view: SH 1's error (27.03 dB) covers much of the marble relief; the 45-number palette (32.95 dB) leaves small spots; the per-band palettes (36.63 dB) are nearly dark. Where the 45-number palette is worst, the cool blue tint of the marble is lost about as much as with SH 1 (29.0 against 28.5 dB); the per-band palettes keep it (32.7 dB)" src="media/sh3pal-museum1-home.webp" width="846">
+
+hornedlizard is a sample asset of [nianticlabs/spz](https://github.com/nianticlabs/spz) (MIT); beetle is
+from [loopce/gaussiansplats](https://huggingface.co/datasets/loopce/gaussiansplats)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); museum1 is from the
+[Carsamba/gaussian-splats](https://huggingface.co/datasets/Carsamba/gaussian-splats) dataset (MIT).
 
 ## What did not work, and limits
 

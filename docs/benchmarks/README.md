@@ -250,6 +250,9 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   of the vectors. Wall times: laptop, 4 threads at idle priority, indicative only. `build` 318d876 and 56a0b0c have the same palettebench.
 - `palette-dims-trace-check-<hash>-<date>.csv` — the same columns: standalone Lloyd-3 / 10 / 25 against the 25-epoch trace (hornedlizard,
   k 4,096, d 9 and 45), the check behind reading Lloyd-e from the trace.
+- `sh3pal-image-<hash>-<date>.csv` — `scripts/sh23_image_ab.py --sh3-palette 4096` (Phase 11 item 2 follow-up, desktop): the
+  `sh23-image` columns with two more variants against the exact SH 3 image, `sh3pal` (one e-means-3 palette over the 45 SH 1-3
+  coefficients) and `sh3palband` (one palette per band), both baked per pose like `sh3`.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
