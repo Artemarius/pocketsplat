@@ -258,7 +258,12 @@ S24 Ultra:
 * **What dropping SH 3 buys today** is therefore mainly memory: ≈ 2.7× more splats per scene on
   the 750 and ≈ 2.7× smaller packs than direct SH 3, plus an estimated 4–9 % of frame time.
 * **A palette for the whole SH 3 vector** (d = 45) would keep today's memory: one 16-bit index per
-  splat, as for SH 1. Its image cost is the open question of Phase 11 item 2.
+  splat, as for SH 1. Phase 11 item 2 measured how well it holds the vector
+  ([e-means-vs-lloyd.md](e-means-vs-lloyd.md#across-dimensions-sh-bands-2-and-3-desktop-study)): at
+  4,096 entries it leaves 21–27 % of the vectors' variance, a colour error against exact SH 3 of
+  7.5–14.4 levels in this section's unit, about half of today's 14.9–25.6 (raw scenes, unweighted).
+  One palette per band (three indices, +4 B per splat) leaves 5.7–9.6 levels. e-means trains either
+  as well as Lloyd-25 at 12 % of the work. Its image cost still needs an SH 3 renderer.
 
 ## 8. In motion
 

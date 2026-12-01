@@ -18,7 +18,9 @@ is the short version.
 
 **The result in one line**: on the S24 Ultra, e-means with 3 epochs trains a *better* palette for the
 bundled sample scene than Lloyd with 25 epochs, in a sixth of the time (15.4 s against 87.3 s on
-the scalar kernel, 3.1 s with NEON). At equal time it is 19 % lower in loss than Lloyd.
+the scalar kernel, 3.1 s with NEON). At equal time it is 19 % lower in loss than Lloyd. The same holds for the longer vectors of SH bands 2 and 3
+(d = 15, 21, 45; [a desktop study](#across-dimensions-sh-bands-2-and-3-desktop-study)), with a
+smaller lead at equal work.
 
 ## How the comparison was run
 
@@ -172,6 +174,130 @@ about 1 dB either way. On giraffes_statue e-means' loss is 1 % lower, yet its wo
 lower: SH1-space loss ranks palettes, but it does not fix the worst-pose PSNR to a fraction of a dB.
 The case for e-means here is time and dead entries, not image quality.
 
+## Across dimensions: SH bands 2 and 3 (desktop study)
+
+PocketSplat stores SH up to degree 1, and stays there (owner decision, 2026-11-30,
+[sh23-feasibility.md](sh23-feasibility.md)). This section is a desktop study only, under the
+CLAUDE.md §2.1 exception: nothing of it enters the renderer, the pack format or the app. It asks two
+questions about the longer vectors a degree-3 palette would need. Does e-means still match Lloyd
+there? And how well does a palette of 4,096 or 16,384 entries hold them?
+
+### How it was run
+
+* **Vectors**: from the same splats of each scene, SH band 1 (d = 9, today's palette), band 2
+  (d = 15), band 3 (d = 21), and bands 1–3 as one vector (d = 45, the "whole-vector palette" of
+  sh23-feasibility.md).
+* **Scenes**: the five Phase 8 scenes that have an SH 3 source (museum1 has none). Raw PLY files with
+  every splat, in RUB and Morton order like an import, but not cleaned: hornedlizard 786 K, beetle
+  2.07 M, truck 2.54 M, giraffes_statue 3.00 M, stump 4.96 M splats. That is more splats than in the
+  Phase 8 runs above, which used cleaned scenes, so the d = 9 rows here are this run's own baseline.
+  The hornedlizard PLY was converted from the SPZ sample: its coefficients take only 11–24 distinct
+  values per band, and it has 106 K distinct band-1 vectors among 786 K splats.
+* **Trainers**: `tools/palettebench/palette_nd.h`, Lloyd and e-means ported line for line from the
+  shipping trainer, with the vector length as a parameter. At d = 9 they return the shipping
+  palettes and labels bit for bit (ctest `palettebench_nd_matches_production`, and on hornedlizard).
+  The shipping 9-number trainer is unchanged.
+* **Batch size**: the paper picks its batch law by n (the "knee" law up to 2 M points, knee / 8
+  above). Its reference code picks it by d (knee / 8 up to d = 16, the knee law above). The shipping
+  trainer follows the reference code at d = 9, so this study does too. At d = 21 and 45 the batches
+  are 8× larger, 32 K to 262 K, and stump's initial step reaches the law's cap of 1. An extra run
+  with knee / 8 at d = 21 and 45 is reported below.
+* **Measures** as in Phase 8: loss relative to Lloyd-25 with the same seed, and work in
+  point–centroid distance evaluations. Lloyd-3 and Lloyd-10 are read from the 25-epoch run's
+  per-epoch loss. Their loss matches separate 3- and 10-epoch runs to 0.02 %, but their counts of
+  unused entries do not, so unused entries are given for Lloyd-25 and e-means only.
+* **Runs**: k 4,096 with seeds 1–3, k 16,384 with seed 1 (the Phase 8 pattern), on the dev laptop
+  with 4 threads at idle priority, about 11 hours. Wall times are not reported: the laptop is shared.
+  `benchmarks/palette-dims-318d876-2026-11-30.csv`, made with `scripts/palette_dims.py`.
+
+### e-means holds at every length
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/emeans-dims-dark.svg">
+  <img alt="Two panels, k 4,096 and k 16,384: loss relative to Lloyd-25 at d = 9, 15, 21 and 45 for Lloyd-3 and e-means-3, the same training work. Lloyd-3 falls from about 1.11 to 1.07 as d grows; e-means-3 stays at or just below 1.0 on four scenes and well below it on hornedlizard" src="figures/emeans-dims-light.svg">
+</picture>
+
+e-means-3, loss relative to Lloyd-25, k 4,096, mean of 3 seeds:
+
+| Scene | d = 9 | d = 15 | d = 21 | d = 45 |
+|---|---|---|---|---|
+| hornedlizard | 0.875 | 0.830 | 0.923 | 0.991 |
+| beetle | 1.006 | 1.004 | 1.000 | 1.002 |
+| truck | 1.004 | 1.003 | 1.004 | 1.002 |
+| giraffes_statue | 0.989 | 0.983 | 0.990 | 0.992 |
+| stump | 0.987 | 0.991 | 0.994 | 0.995 |
+| *Lloyd-3, mean of scenes* | *1.117* | *1.110* | *1.086* | *1.068* |
+| e-means-3 / Lloyd-3, all scenes and seeds | 0.80–0.90 | 0.73–0.91 | 0.85–0.93 | 0.92–0.94 |
+
+* **Same loss as Lloyd-25 at 12 % of the work, at every length.** e-means-3 is within 1 % of
+  Lloyd-25 on every scene, seed and d (worst run 1.009, beetle, d = 9); at k 16,384 the range is
+  0.78–1.006. e-means-5 is below Lloyd-25 in all 80 runs.
+* **At equal work, the lead shrinks as d grows.** e-means-3 is 10–20 % below Lloyd-3 at d = 9 and
+  6–8 % below at d = 45. Lloyd gets better faster on the longer vectors (Lloyd-3 is 1.068 of
+  Lloyd-25 at d = 45, 1.117 at d = 9), and e-means stays at about Lloyd-25.
+* **hornedlizard** is again e-means' best case (0.83–0.92 up to d = 21), as in Phase 8: on its
+  quantized coefficients Lloyd leaves 229–431 entries unused at k 4,096 and 1,512–3,257 at 16,384,
+  e-means 5–63 and 61–1,756. Its advantage fades at d = 45 (0.991), where the joint vectors are
+  less repetitive than any single band and Lloyd leaves only 52 entries unused. The other four scenes leave no entry unused at k 4,096.
+* **e-means-1** is 2–4 % above Lloyd-25 at d = 45, against 4–8 % at d = 9 (hornedlizard aside):
+  one pass is relatively better on long vectors too.
+
+The batch law at d = 21 and 45, e-means-3, k 4,096, seed 1:
+
+| Scene | Reference rule (knee law) | knee / 8 |
+|---|---|---|
+| hornedlizard | 0.923 / 0.991 | 0.913 / 0.988 |
+| beetle | 1.000 / 1.002 | 1.001 / 1.002 |
+| truck | 1.004 / 1.002 | 1.003 / 1.002 |
+| giraffes_statue | 0.990 / 0.992 | 0.984 / 0.988 |
+| stump | 0.994 / 0.995 | 0.991 / 0.993 |
+
+(d = 21 / d = 45.) The smaller batches are at most 1 % better. The reference rule is safe here;
+on a phone, the larger batches would mean 8× fewer synchronised steps.
+
+### How well a palette holds the longer vectors
+
+The training error is the mean squared distance in SH coefficients. With the orthonormal SH basis,
+that distance divided by 4π is the mean squared colour change over all view directions
+(Parseval). Below it is given in the unit of [sh23-feasibility.md](sh23-feasibility.md): RMS over all
+directions, per colour channel, in 8-bit levels, unweighted by opacity. This is a per-splat colour
+measure, not image PSNR.
+
+| | d = 9 | d = 15 | d = 21 | d = 45 |
+|---|---|---|---|---|
+| Palette error left, share of the vectors' variance, k 4,096 | 2–6 % | 5–11 % | 13–17 % | 21–27 % |
+| The same at k 16,384 | 1–4 % | 3–8 % | 8–12 % | 16–21 % |
+
+The longer the vector, the more of it 4,096 entries cannot hold, and four times as many entries
+recover little: at d = 45 the RMS error falls by 11–14 % from k 4,096 to 16,384.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/emeans-dims-error-dark.svg">
+  <img alt="Bars per scene of colour error against exact SH 3 in 8-bit levels at k 4,096: today's SH 1 palette with bands 2 and 3 dropped 14.9 to 25.6 levels; one 45-number SH 3 palette 7.5 to 14.4; one palette per band 5.7 to 9.6" src="figures/emeans-dims-error-light.svg">
+</picture>
+
+Colour error against exact SH 3, k 4,096, e-means-3, mean of 3 seeds, in RMS 8-bit levels over all
+directions. Squared errors of separate bands add, so the rows follow from the per-band runs:
+
+| Scene | SH 1 palette, bands 2–3 dropped (today) | One SH 3 palette, 45 numbers, 2 B index | One palette per band, three 2 B indices |
+|---|---|---|---|
+| hornedlizard | 24.1 | 14.4 | 7.5 |
+| beetle | 19.0 | 9.9 | 7.4 |
+| truck | 14.9 | 7.5 | 5.7 |
+| giraffes_statue | 25.6 | 13.6 | 9.6 |
+| stump | 16.4 | 8.5 | 6.1 |
+
+* A whole-vector SH 3 palette at 4,096 entries keeps 73–79 % of the view-dependent colour energy;
+  three per-band palettes keep 87–93 %, for 4 more bytes per splat. Today's SH 1 palette keeps
+  band 1 almost whole (1.5–2.1 levels of error) but drops bands 2 and 3, which hold most of the
+  energy on these scenes.
+* By this measure, the whole-vector palette roughly halves today's colour error against exact
+  SH 3 (0.50–0.60 of it), and per-band palettes cut it to about a third (0.31–0.39).
+  Whether that shows on a phone screen is the question sh23-feasibility.md answered with images
+  and the owner's look: there, SH 1 against exact SH 3 was 26–31 dB at the start view, and the
+  owner kept SH 1. Nothing here changes that decision; an SH 3 renderer would be needed to
+  measure these palettes as images.
+
 ## What did not work, and limits
 
 * **Hamerly's bounds** save only 6–30 % of Lloyd's work on SH1 data. The second-nearest centroid is
@@ -185,4 +311,5 @@ The case for e-means here is time and dead entries, not image quality.
   are not reproduced here; only this palette task is.
 
 Figures: `python scripts/plot_emeans.py`, regenerated from the committed CSVs. Renders:
-`scripts/make_palette_media.py` (usage in its header).
+`scripts/make_palette_media.py` (usage in its header). Dimension study: `scripts/palette_dims.py`
+(dump, run, summary).

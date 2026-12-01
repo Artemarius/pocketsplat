@@ -243,6 +243,11 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   > 2 and > 8 levels; `bake1_vs_sh1` = the bake's control (band 1 baked against the direct SH 1 render).
 - `sh23-refit-<hash>-<date>.csv` — the same with `--cameras`: `refit_dc` / `refit_dc1` = SH 1 packs whose DC (and band 1) absorb bands
   2 + 3 at the training cameras' directions (scenes with a `cameras.json`).
+- `palette-dims-<hash>-<date>.csv` — `scripts/palette_dims.py` (Phase 11 item 2, desktop): palettebench's d-generic Lloyd and
+  e-means on SH band 1 / 2 / 3 / 1-3 (`bands` 1, 2, 3, 123 = d 9, 15, 21, 45) of raw SH 3 scenes. One row per run (`source` run);
+  Lloyd runs also write one `trace` row per epoch (the loss of that epoch's assignment pass; its `dead` is not a stopped run's).
+  `batch_law` = the e-means batch law used (`knee8` / `knee`; `-` for Lloyd), `energy` / `variance` = mean |x|² and mean |x − mean|²
+  of the vectors. Wall times: laptop, 4 threads at idle priority, indicative only. `build` 318d876 and 56a0b0c have the same palettebench.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
