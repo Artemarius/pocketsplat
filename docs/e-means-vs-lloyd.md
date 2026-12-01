@@ -18,9 +18,9 @@ is the short version.
 
 **The result in one line**: on the S24 Ultra, e-means with 3 epochs trains a *better* palette for the
 bundled sample scene than Lloyd with 25 epochs, in a sixth of the time (15.4 s against 87.3 s on
-the scalar kernel, 3.1 s with NEON). At equal time it is 19 % lower in loss than Lloyd. The same holds for the longer vectors of SH bands 2 and 3
-(d = 15, 21, 45; [a desktop study](#across-dimensions-sh-bands-2-and-3-desktop-study)), with a
-smaller lead at equal work.
+the scalar kernel, 3.1 s with NEON). At equal time it is 19 % lower in loss than Lloyd. In loss per unit of work, the same holds for the
+longer vectors of SH bands 2 and 3 (d = 15, 21, 45; [a desktop study](#across-dimensions-sh-bands-2-and-3-desktop-study),
+no phone times), with a smaller lead at equal work.
 
 ## How the comparison was run
 
@@ -196,7 +196,9 @@ there? And how well does a palette of 4,096 or 16,384 entries hold them?
 * **Trainers**: `tools/palettebench/palette_nd.h`, Lloyd and e-means ported line for line from the
   shipping trainer, with the vector length as a parameter. At d = 9 they return the shipping
   palettes and labels bit for bit (ctest `palettebench_nd_matches_production`, and on hornedlizard).
-  The shipping 9-number trainer is unchanged.
+  The shipping 9-number trainer is unchanged. The band split was checked independently: the band-1
+  columns are byte-equal to the shipping `.sh1` dump of the same file, and each band's energy matches
+  `scripts/sh_energy.py` (`sh23-energy-07abf4d`) to four digits on all five scenes.
 * **Batch size**: the paper picks its batch law by n (the "knee" law up to 2 M points, knee / 8
   above). Its reference code picks it by d (knee / 8 up to d = 16, the knee law above). The shipping
   trainer follows the reference code at d = 9, so this study does too. At d = 21 and 45 the batches
@@ -205,7 +207,8 @@ there? And how well does a palette of 4,096 or 16,384 entries hold them?
 * **Measures** as in Phase 8: loss relative to Lloyd-25 with the same seed, and work in
   point–centroid distance evaluations. Lloyd-3 and Lloyd-10 are read from the 25-epoch run's
   per-epoch loss. Their loss matches separate 3- and 10-epoch runs to 0.02 %, but their counts of
-  unused entries do not, so unused entries are given for Lloyd-25 and e-means only.
+  unused entries do not, so unused entries are given for Lloyd-25 and e-means only
+  (`benchmarks/palette-dims-trace-check-751b35a-2026-11-30.csv`, hornedlizard, k 4,096).
 * **Runs**: k 4,096 with seeds 1–3, k 16,384 with seed 1 (the Phase 8 pattern), on the dev laptop
   with 4 threads at idle priority, about 11 hours. Wall times are not reported: the laptop is shared.
   `benchmarks/palette-dims-318d876-2026-11-30.csv`, made with `scripts/palette_dims.py`.
@@ -246,13 +249,13 @@ The batch law at d = 21 and 45, e-means-3, k 4,096, seed 1:
 
 | Scene | Reference rule (knee law) | knee / 8 |
 |---|---|---|
-| hornedlizard | 0.923 / 0.991 | 0.913 / 0.988 |
+| hornedlizard | 0.919 / 0.990 | 0.913 / 0.988 |
 | beetle | 1.000 / 1.002 | 1.001 / 1.002 |
 | truck | 1.004 / 1.002 | 1.003 / 1.002 |
 | giraffes_statue | 0.990 / 0.992 | 0.984 / 0.988 |
 | stump | 0.994 / 0.995 | 0.991 / 0.993 |
 
-(d = 21 / d = 45.) The smaller batches are at most 1 % better. The reference rule is safe here;
+(d = 21 / d = 45, both columns seed 1.) The smaller batches are at most 0.7 % better. The reference rule is safe here;
 on a phone, the larger batches would mean 8× fewer synchronised steps.
 
 ### How well a palette holds the longer vectors

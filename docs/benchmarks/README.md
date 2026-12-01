@@ -248,6 +248,8 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   Lloyd runs also write one `trace` row per epoch (the loss of that epoch's assignment pass; its `dead` is not a stopped run's).
   `batch_law` = the e-means batch law used (`knee8` / `knee`; `-` for Lloyd), `energy` / `variance` = mean |x|² and mean |x − mean|²
   of the vectors. Wall times: laptop, 4 threads at idle priority, indicative only. `build` 318d876 and 56a0b0c have the same palettebench.
+- `palette-dims-trace-check-<hash>-<date>.csv` — the same columns: standalone Lloyd-3 / 10 / 25 against the 25-epoch trace (hornedlizard,
+  k 4,096, d 9 and 45), the check behind reading Lloyd-e from the trace.
 - **Phase 10 hashes rewritten before the merge**: the `palette-size-*` files of 2026-11-26 cite build
   hashes from the working branch, which was rewritten (one image of a non-redistributable scene
   removed from its history) before it reached `main`. Code and data are identical; the hashes map
