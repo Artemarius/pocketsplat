@@ -263,7 +263,7 @@ S24 Ultra:
   4,096 entries it leaves 21–27 % of the vectors' variance, a colour error against exact SH 3 of
   7.5–14.4 levels in this section's unit, about half of today's 14.9–25.6 (raw scenes, unweighted).
   One palette per band (three indices, +4 B per splat) leaves 5.7–9.6 levels. e-means trains either
-  as well as Lloyd-25 at 12 % of the work. Its image cost still needs an SH 3 renderer.
+  as well as Lloyd-25 at 12 % of the work. Its image cost is not measured yet; the bake of §5 could do it.
 
 ## 8. In motion
 

@@ -298,8 +298,8 @@ directions. Squared errors of separate bands add, so the rows follow from the pe
   SH 3 (0.50–0.60 of it), and per-band palettes cut it to about a third (0.31–0.39).
   Whether that shows on a phone screen is the question sh23-feasibility.md answered with images
   and the owner's look: there, SH 1 against exact SH 3 was 26–31 dB at the start view, and the
-  owner kept SH 1. Nothing here changes that decision; an SH 3 renderer would be needed to
-  measure these palettes as images.
+  owner kept SH 1. Nothing here changes that decision. These palettes have not been rendered;
+  the per-pose SH 3 bake of sh23-feasibility.md §5 could measure them as images.
 
 ## What did not work, and limits
 
