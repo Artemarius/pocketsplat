@@ -64,7 +64,8 @@ class ProbeActivity : Activity() {
         Log.i(kTag, "conformance: done, all_passed=$passed, files in ${outDir.absolutePath}")
         runOnUiThread {
             status.text = (if (passed) "ALL PASS" else "FAILURES") + "\n\nreport: " + outDir.absolutePath
-            status.postDelayed({ finish() }, 1500)
+            // The Game Loop ends when the activity closes; started by hand, the verdict stays up.
+            if (intent?.action == kGameLoopAction) status.postDelayed({ finish() }, 1500)
         }
     }
 
