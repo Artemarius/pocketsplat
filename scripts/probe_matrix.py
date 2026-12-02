@@ -21,6 +21,7 @@ import datetime
 import hashlib
 import json
 import math
+import re
 import struct
 import subprocess
 import sys
@@ -162,9 +163,22 @@ def main() -> int:
     parser.add_argument("--csv", default="docs/benchmarks/xvendor-matrix.csv")
     parser.add_argument("--source", default="", help="where it ran: own phone, RTL, FTL, desktop")
     parser.add_argument("--dry-run", action="store_true", help="print the row, do not append")
+    parser.add_argument("--logcat", help="a saved logcat holding 'conformance-json i/n' chunks: rebuild "
+                        "report.json from it into --report-dir (no images: PSNR columns stay empty)")
     args = parser.parse_args()
 
     report_dir = Path(args.report_dir)
+    if args.logcat:
+        chunks = {}
+        for line in Path(args.logcat).read_text(encoding="utf-8", errors="replace").splitlines():
+            match = re.search(r"conformance-json (\d+)/(\d+): (.*)$", line)
+            if match:
+                chunks[int(match.group(1))] = (int(match.group(2)), match.group(3))
+        if not chunks or len(chunks) != next(iter(chunks.values()))[0]:
+            print(f"{args.logcat}: incomplete or missing conformance-json chunks ({len(chunks)} found)")
+            return 1
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "report.json").write_text("".join(chunks[i][1] for i in sorted(chunks)))
     report = json.loads((report_dir / "report.json").read_text())
     ref_dir = reference_dir(args, report)
     ref_report = json.loads((ref_dir / "report.json").read_text())
