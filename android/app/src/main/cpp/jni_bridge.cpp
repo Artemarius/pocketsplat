@@ -20,6 +20,7 @@
 #include "splatcore/capture.h"
 #include "splatcore/scene_import.h"
 #include "splatcore/scene_load.h"
+#include "splatrender/conformance.h"
 
 namespace {}  // namespace
 
@@ -475,6 +476,30 @@ JNIEXPORT jfloatArray JNICALL Java_com_pocketsplat_app_SplatEngine_nativeGetStat
     jfloatArray out = env->NewFloatArray(12);
     env->SetFloatArrayRegion(out, 0, 12, values);
     return out;
+}
+
+// Cross-vendor conformance probe (Phase 12, splatrender::run_probe) on its own Vulkan device:
+// progress to logcat ("conformance: ..."), one PNG per render into `out_dir`, the JSON report
+// returned. `scene` may be empty (synthetic scenes only). Blocks for the whole run (seconds).
+JNIEXPORT jstring JNICALL Java_com_pocketsplat_app_SplatEngine_nativeRunProbe(JNIEnv* env, jobject,
+                                                                              jstring scene, jstring out_dir,
+                                                                              jstring host) {
+    splatrender::ProbeOptions options;
+    options.scene_path = to_string(env, scene);
+    options.host = to_string(env, host);
+    const std::string dir = to_string(env, out_dir);
+    options.log = [](const std::string& line) {
+        __android_log_print(ANDROID_LOG_INFO, "PocketSplat", "conformance: %s", line.c_str());
+    };
+    options.image = [&dir](const std::string& name, const std::vector<std::uint8_t>& png) {
+        std::ofstream file(dir + "/" + name + ".png", std::ios::binary);
+        file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        if (!file)
+            __android_log_print(ANDROID_LOG_ERROR, "PocketSplat", "conformance: cannot write %s.png",
+                                name.c_str());
+    };
+    const splatrender::ProbeResult result = splatrender::run_probe(options);
+    return env->NewStringUTF(result.json.c_str());
 }
 
 }  // extern "C"

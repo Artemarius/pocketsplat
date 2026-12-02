@@ -114,4 +114,11 @@ object SplatEngine {
 
     /** Asks the running import to stop at its next stage boundary. */
     external fun nativeImportCancel()
+
+    /**
+     * Cross-vendor conformance probe (Phase 12) on its own Vulkan device, synchronously — call
+     * from a background thread. Writes one PNG per render into [outDir]; returns the JSON report.
+     * [scene] "" = synthetic scenes only.
+     */
+    external fun nativeRunProbe(scene: String, outDir: String, host: String): String
 }
