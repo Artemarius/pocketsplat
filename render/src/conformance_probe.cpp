@@ -63,7 +63,7 @@ public:
             return;
         }
         char text[32];
-        std::snprintf(text, sizeof(text), "%.6g", v);
+        std::snprintf(text, sizeof(text), "%.9g", v);  // round-trips a float exactly (poses)
         m_out += text;
     }
     void floats(const float* v, int n) {
@@ -109,7 +109,21 @@ private:
 struct SortVariant {
     RadixRanking ranking;
     RadixScatter scatter;
+    std::uint32_t force_subgroup;  // 0 = the device's choice
 };
+
+// FNV-1a 64 over the serialized pack, as hex: equal on two devices = the same splats were packed
+// (the image comparison assumes it; splatcore's unit test pins the synthetic scenes' values).
+std::string pack_fnv(const splatcore::GpuPack& pack) {
+    std::uint64_t h = 0xCBF29CE484222325ull;
+    for (const std::uint8_t byte : pack.serialize()) {
+        h ^= byte;
+        h *= 0x100000001B3ull;
+    }
+    char text[24];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(h));
+    return text;
+}
 
 void log_line(const ProbeOptions& options, const std::string& line) {
     if (options.log) options.log(line);
@@ -138,6 +152,7 @@ std::vector<std::uint8_t> render_case(Context& context, const ProbeOptions& opti
     json.open('{');
     json.field("name", name);
     json.field("splats", pack.header.count);
+    json.field("pack_fnv", pack_fnv(pack));
     json.field("width", spec.width);
     json.field("height", spec.height);
     json.field("key_bits", spec.key_bits);
@@ -247,21 +262,36 @@ ProbeResult run_probe(const ProbeOptions& options) {
     std::uint32_t max_n = 1;
     for (const std::uint32_t n : options.sizes32) max_n = std::max(max_n, n);
     for (const std::uint32_t n : options.sizes16) max_n = std::max(max_n, n);
-    const SortVariant variants[] = {{RadixRanking::ballot, RadixScatter::direct},
-                                    {RadixRanking::mask, RadixScatter::direct},
-                                    {RadixRanking::ballot, RadixScatter::staged}};
+    std::vector<SortVariant> variants = {{RadixRanking::ballot, RadixScatter::direct, 0},
+                                         {RadixRanking::mask, RadixScatter::direct, 0},
+                                         {RadixRanking::ballot, RadixScatter::staged, 0}};
+    // The renderer's variant again with the downsweep's subgroup size forced to the smallest and
+    // the largest size the device can require (a driver may pick either at any time).
+    if (device.compute_subgroup_size_control) {
+        std::uint32_t smallest = 16;
+        while (smallest < device.min_subgroup_size) smallest *= 2;
+        for (const std::uint32_t size : {smallest, device.max_subgroup_size}) {
+            if (size < 16 || size > device.max_subgroup_size || 256 % size != 0) continue;
+            if (variants.back().force_subgroup == size) continue;
+            variants.push_back({RadixRanking::ballot, RadixScatter::direct, size});
+        }
+    }
     json.key("sort");
     json.open('[');
     for (const SortVariant& variant : variants) {
         const std::string label =
-            std::string(ranking_name(variant.ranking)) + "/" + scatter_name(variant.scatter);
+            std::string(ranking_name(variant.ranking)) + "/" + scatter_name(variant.scatter) +
+            (variant.force_subgroup ? "/sg" + std::to_string(variant.force_subgroup) : "");
         json.open('{');
         json.field("ranking", ranking_name(variant.ranking));
         json.field("scatter", scatter_name(variant.scatter));
-        json.field("renderer_default",
-                   variant.ranking == RadixRanking::ballot && variant.scatter == RadixScatter::direct);
+        json.field("forced_subgroup", variant.force_subgroup);
+        json.field("renderer_default", variant.ranking == RadixRanking::ballot &&
+                                           variant.scatter == RadixScatter::direct &&
+                                           variant.force_subgroup == 0);
         RadixSort sort;
-        const splatcore::Status s = sort.init(*context, max_n, 0, variant.ranking, variant.scatter);
+        const splatcore::Status s =
+            sort.init(*context, max_n, 0, variant.ranking, variant.scatter, variant.force_subgroup);
         json.field("init_error", s.ok() ? std::string() : s.error());
         json.key("checks");
         json.open('[');

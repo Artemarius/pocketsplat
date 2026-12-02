@@ -1,6 +1,7 @@
 #include "splatrender/radix_sort.h"
 
 #include <span>
+#include <string>
 
 #include "radix_downsweep_comp.spv.h"
 #include "radix_downsweep_mask_comp.spv.h"
@@ -38,7 +39,7 @@ void compute_barrier(VkCommandBuffer cmd) {
 }  // namespace
 
 splatcore::Status RadixSort::init(Context& context, std::uint32_t max_elements, std::uint32_t count_rows,
-                                  RadixRanking ranking, RadixScatter scatter) {
+                                  RadixRanking ranking, RadixScatter scatter, std::uint32_t force_subgroup) {
     using splatcore::Status;
     m_context = &context;
     m_max_elements = max_elements;
@@ -47,7 +48,16 @@ splatcore::Status RadixSort::init(Context& context, std::uint32_t max_elements, 
     // required 16-lane subgroup (1.3 core subgroup size control); fixed sizes are used as they are.
     std::uint32_t min_subgroup = context.min_subgroup_size();
     std::uint32_t required_subgroup = 0;
-    if (min_subgroup < 16 && context.max_subgroup_size() >= 16 && context.compute_subgroup_size_control()) {
+    if (force_subgroup != 0) {
+        if (!context.compute_subgroup_size_control() || force_subgroup < context.min_subgroup_size() ||
+            force_subgroup > context.max_subgroup_size() || (force_subgroup & (force_subgroup - 1)) != 0) {
+            return Status::failure("forced subgroup size " + std::to_string(force_subgroup) +
+                                   " is not one this device can require");
+        }
+        required_subgroup = force_subgroup;
+        min_subgroup = force_subgroup;
+    } else if (min_subgroup < 16 && context.max_subgroup_size() >= 16 &&
+               context.compute_subgroup_size_control()) {
         required_subgroup = 16;
         min_subgroup = 16;
     }

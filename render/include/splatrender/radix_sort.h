@@ -38,10 +38,12 @@ public:
     // ranking: 8 rows of digit bitmasks + padding (>= 8). Shared memory bounds how many workgroups a
     // core keeps resident, so the same value gives both variants the same occupancy (a tuning knob
     // - see docs/sorting.md section 7). The staged scatter always uses 16 KB (the staging tile) and
-    // holds at most 16 count rows in it.
+    // holds at most 16 count rows in it. force_subgroup (testing: the conformance probe) requires
+    // that subgroup size for the downsweep instead of the device's choice; init fails when the
+    // device cannot require it (no compute size control, outside min..max). 0 = the device's.
     splatcore::Status init(Context& context, std::uint32_t max_elements, std::uint32_t count_rows = 0,
                            RadixRanking ranking = RadixRanking::ballot,
-                           RadixScatter scatter = RadixScatter::direct);
+                           RadixScatter scatter = RadixScatter::direct, std::uint32_t force_subgroup = 0);
     void destroy();
 
     // Records the sort of keys[0..count) with matching values (splat indices). After execution

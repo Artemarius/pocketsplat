@@ -32,9 +32,9 @@ import numpy as np
 COLUMNS = [
     "date", "source", "host", "gpu", "vendor_id", "driver", "api", "subgroup_default", "subgroup_min",
     "subgroup_max", "size_control", "subgroup_linear", "sort_ballot_direct", "sort_mask_direct",
-    "sort_ballot_staged", "chiral_correlation", "psnr_chiral", "psnr_overlap_k32", "psnr_overlap_k16",
+    "sort_ballot_staged", "sort_forced_subgroup", "chiral_correlation", "psnr_chiral", "psnr_overlap_k32", "psnr_overlap_k16",
     "psnr_scene_k32", "psnr_scene_k16", "k16_vs_k32_overlap", "k16_vs_k32_scene", "visible_scene",
-    "reference_gpu", "validation_messages", "all_passed",
+    "reference_gpu", "packs_match_reference", "validation_messages", "all_passed",
 ]
 
 
@@ -88,18 +88,40 @@ def psnr(a: np.ndarray, b: np.ndarray) -> float:
     return 99.0 if mse == 0.0 else 10.0 * math.log10(255.0 ** 2 / mse)
 
 
+def variant_verdict(variant: dict) -> str:
+    if variant["init_error"]:
+        return "refused: " + variant["init_error"]
+    failed = [c for c in variant["checks"] if not c["passed"]]
+    if not failed:
+        return f"pass ({len(variant['checks'])} sizes)"
+    first = failed[0]
+    return (f"FAIL {len(failed)}/{len(variant['checks'])} (n={first['n']} bits={first['key_bits']}: "
+            f"{first['wrong']} wrong, {first['missing']} missing)")
+
+
 def sort_verdict(report: dict, ranking: str, scatter: str) -> str:
     for variant in report.get("sort", []):
-        if variant["ranking"] == ranking and variant["scatter"] == scatter:
-            if variant["init_error"]:
-                return "refused: " + variant["init_error"]
-            failed = [c for c in variant["checks"] if not c["passed"]]
-            if not failed:
-                return f"pass ({len(variant['checks'])} sizes)"
-            first = failed[0]
-            return (f"FAIL {len(failed)}/{len(variant['checks'])} (n={first['n']} bits={first['key_bits']}: "
-                    f"{first['wrong']} wrong, {first['missing']} missing)")
+        if (variant["ranking"] == ranking and variant["scatter"] == scatter
+                and variant.get("forced_subgroup", 0) == 0):
+            return variant_verdict(variant)
     return "not run"
+
+
+def forced_verdicts(report: dict) -> str:
+    """The renderer's variant with the downsweep's subgroup size forced, e.g. '64: pass; 128: pass'."""
+    parts = [f"{v['forced_subgroup']}: {variant_verdict(v)}" for v in report.get("sort", [])
+             if v.get("forced_subgroup", 0)]
+    return "; ".join(parts) if parts else "none (no size control or one size)"
+
+
+def packs_match(report: dict, ref_report: dict) -> str:
+    mine = {r["name"]: r.get("pack_fnv") for r in report.get("renders", [])}
+    ref = {r["name"]: r.get("pack_fnv") for r in ref_report.get("renders", [])}
+    names = [n for n in mine if mine[n] and ref.get(n)]
+    if not names:
+        return "unknown"
+    differ = [n for n in names if mine[n] != ref[n]]
+    return "yes" if not differ else "NO: " + ", ".join(differ)
 
 
 def render_by_name(report: dict) -> dict:
@@ -167,6 +189,7 @@ def main() -> int:
         "sort_ballot_direct": sort_verdict(report, "ballot", "direct"),
         "sort_mask_direct": sort_verdict(report, "mask", "direct"),
         "sort_ballot_staged": sort_verdict(report, "ballot", "staged"),
+        "sort_forced_subgroup": forced_verdicts(report),
         "chiral_correlation": f"{chiral['chiral_correlation']:.3f}" if "chiral_correlation" in chiral else "",
         "psnr_chiral": image_psnr("chiral"),
         "psnr_overlap_k32": image_psnr("overlap-k32"),
@@ -179,6 +202,7 @@ def main() -> int:
         if "psnr_vs_k32" in renders.get("scene-k16", {}) else "",
         "visible_scene": renders.get("scene-k32", {}).get("visible", ""),
         "reference_gpu": ref_report.get("device", {}).get("name", ""),
+        "packs_match_reference": packs_match(report, ref_report),
         "validation_messages": report.get("validation_messages", ""),
         "all_passed": report.get("all_passed", False),
     }
