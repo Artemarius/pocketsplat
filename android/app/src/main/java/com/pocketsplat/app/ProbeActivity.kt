@@ -44,8 +44,13 @@ class ProbeActivity : Activity() {
             listFiles()?.forEach { it.delete() }
         }
         val scene = stageScene()
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
         val host = "android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) / " +
-            "${Build.MANUFACTURER} ${Build.MODEL} / soc ${socName()} / hw ${Build.HARDWARE}"
+            "${Build.MANUFACTURER} ${Build.MODEL} / soc ${socName()} / hw ${Build.HARDWARE} / app $version"
         Log.i(kTag, "conformance: start ($host)")
         val json = SplatEngine.nativeRunProbe(scene?.absolutePath ?: "", outDir.absolutePath, host)
         File(outDir, "report.json").writeText(json)

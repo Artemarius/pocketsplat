@@ -11,6 +11,9 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   Android runs (`scripts/bench_android.py`) split this into `…-cold.csv` (per-frame rows, first
   600 frames) and `…-5s.csv` (5-second aggregate over the full run, the CSV columns below);
   `thermal-<device>-<hash>-<scene>.csv` carries the host-sampled skin/AP temperatures alongside.
+- `xvendor-matrix.csv` — cross-vendor conformance matrix (Phase 12, `../cross-vendor.md`): one row per
+  probe report from `scripts/probe_matrix.py`: device and driver, subgroup layout, sort verdict per
+  variant, chiral gate, PSNR of each probe image against the RTX 3060 rendered at the device's pose.
 - `cleaning-<scene>.md` — cleaning reports from `scripts/clean_all.py`.
 - `cap-lift-2026-11-06.csv` — scenes over the old 4.19 M cap on both phones (ADR-0016): one row per
   60 s orbit run with fps, per-pass ms, visible and clipped counts, the clip guard's floor and
