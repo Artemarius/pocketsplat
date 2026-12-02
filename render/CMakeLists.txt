@@ -1,5 +1,7 @@
 # splatrender — Vulkan 1.3 renderer library (vkutil layer + splat pipeline)
 add_library(splatrender STATIC
+    src/conformance.cpp
+    src/conformance_probe.cpp
     src/palette_assigner.cpp
     src/radix_sort.cpp
     src/splat_renderer.cpp
@@ -28,13 +30,13 @@ pocketsplat_embed_shaders(splatrender
     shaders/palette_assign_tiled.comp
     shaders/palette_assign_vec4.comp
     shaders/palette_assign_lanes.comp
-    shaders/palette_assign_fast.comp)
+    shaders/palette_assign_fast.comp
+    shaders/subgroup_probe.comp)
 
 # Standalone sort correctness test + benchmark (ADR-0004). Needs a GPU; registered with ctest so
 # sort changes cannot merge silently on the dev machine.
 add_executable(sortbench sortbench/main.cpp)
 target_link_libraries(sortbench PRIVATE splatrender pocketsplat_warnings)
-pocketsplat_embed_shaders(sortbench sortbench/subgroup_probe.comp)
 if(POCKETSPLAT_BUILD_TESTS)
     add_test(NAME sortbench_correctness COMMAND sortbench --validation --iters 3)
     add_test(NAME sortbench_correctness_staged COMMAND sortbench --validation --iters 3 --scatter staged)
@@ -50,4 +52,12 @@ target_include_directories(splatrender PUBLIC include)
 target_compile_definitions(splatrender PUBLIC VK_NO_PROTOTYPES)
 target_link_libraries(splatrender
     PUBLIC splatcore volk vk-bootstrap::vk-bootstrap GPUOpen::VulkanMemoryAllocator
-    PRIVATE pocketsplat_warnings)
+    PRIVATE pocketsplat_warnings glm::glm)
+# Cross-vendor conformance probe (Phase 12): splatrender::run_probe as a headless executable.
+add_executable(pocketsplat-probe probe/main.cpp)
+target_link_libraries(pocketsplat-probe PRIVATE splatrender pocketsplat_warnings)
+if(POCKETSPLAT_BUILD_TESTS)
+    # Synthetic scenes only (no test data): sort variants, subgroup probe, chiral gate, renders.
+    add_test(NAME gpu_conformance_probe
+        COMMAND pocketsplat-probe --validation --sizes 100000,1000000 --out ${CMAKE_BINARY_DIR}/probe)
+endif()

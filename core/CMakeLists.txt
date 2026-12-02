@@ -1,6 +1,7 @@
 # splatcore — portable C++20 core, zero GPU/platform deps
 add_library(splatcore STATIC
     src/cleaning.cpp
+    src/conformance_scenes.cpp
     src/coords.cpp
     src/capture.cpp
     src/coverage.cpp
@@ -40,6 +41,7 @@ if(POCKETSPLAT_BUILD_TESTS)
     add_executable(splatcore_tests
         tests/capture_test.cpp
         tests/cleaning_test.cpp
+        tests/conformance_scenes_test.cpp
         tests/coords_test.cpp
         tests/coverage_test.cpp
         tests/home_view_test.cpp
