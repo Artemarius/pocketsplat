@@ -115,13 +115,19 @@ def forced_verdicts(report: dict) -> str:
 
 
 def packs_match(report: dict, ref_report: dict) -> str:
-    mine = {r["name"]: r.get("pack_fnv") for r in report.get("renders", [])}
-    ref = {r["name"]: r.get("pack_fnv") for r in ref_report.get("renders", [])}
-    names = [n for n in mine if mine[n] and ref.get(n)]
-    if not names:
-        return "unknown"
-    differ = [n for n in names if mine[n] != ref[n]]
-    return "yes" if not differ else "NO: " + ", ".join(differ)
+    """Which pack arrays differ from the reference's, per scene. color (alpha) and chunks (cull
+    bounds) go through std::exp, which C libraries round differently in the last bit; positions,
+    scale_rot and sh1 must match everywhere."""
+    mine = {r["name"].split("-k")[0]: r.get("pack_fnv") for r in report.get("renders", [])}
+    ref = {r["name"].split("-k")[0]: r.get("pack_fnv") for r in ref_report.get("renders", [])}
+    parts = []
+    for scene, hashes in mine.items():
+        other = ref.get(scene)
+        if not isinstance(hashes, dict) or not isinstance(other, dict):
+            continue
+        differ = [k for k in hashes if hashes[k] != other.get(k)]
+        parts.append(f"{scene}: " + ("same" if not differ else "differ " + "+".join(differ)))
+    return "; ".join(parts) if parts else "unknown"
 
 
 def render_by_name(report: dict) -> dict:

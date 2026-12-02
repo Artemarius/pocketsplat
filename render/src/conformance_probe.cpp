@@ -112,17 +112,32 @@ struct SortVariant {
     std::uint32_t force_subgroup;  // 0 = the device's choice
 };
 
-// FNV-1a 64 over the serialized pack, as hex: equal on two devices = the same splats were packed
-// (the image comparison assumes it; splatcore's unit test pins the synthetic scenes' values).
-std::string pack_fnv(const splatcore::GpuPack& pack) {
+// FNV-1a 64 of one pack array, as hex. Two devices with equal hashes packed the same values. The
+// generated splats are bit-identical everywhere (splatcore's unit test pins them), but build_pack
+// calls std::exp (alpha, chunk bounds), which C libraries round differently in the last bit, so
+// `color` and `chunks` may differ between platforms while positions, scale_rot and sh1 must not.
+template <typename T>
+std::string array_fnv(const std::vector<T>& array) {
     std::uint64_t h = 0xCBF29CE484222325ull;
-    for (const std::uint8_t byte : pack.serialize()) {
-        h ^= byte;
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(array.data());
+    for (std::size_t i = 0; i < array.size() * sizeof(T); ++i) {
+        h ^= bytes[i];
         h *= 0x100000001B3ull;
     }
     char text[24];
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(h));
     return text;
+}
+
+void write_pack_hashes(Json& json, const splatcore::GpuPack& pack) {
+    json.key("pack_fnv");
+    json.open('{');
+    json.field("positions", array_fnv(pack.positions));
+    json.field("scale_rot", array_fnv(pack.scale_rot));
+    json.field("color", array_fnv(pack.color));
+    json.field("sh1", array_fnv(pack.sh1));
+    json.field("chunks", array_fnv(pack.chunks));
+    json.close('}');
 }
 
 void log_line(const ProbeOptions& options, const std::string& line) {
@@ -152,7 +167,7 @@ std::vector<std::uint8_t> render_case(Context& context, const ProbeOptions& opti
     json.open('{');
     json.field("name", name);
     json.field("splats", pack.header.count);
-    json.field("pack_fnv", pack_fnv(pack));
+    write_pack_hashes(json, pack);
     json.field("width", spec.width);
     json.field("height", spec.height);
     json.field("key_bits", spec.key_bits);

@@ -9,12 +9,16 @@
 namespace splatcore {
 namespace {
 
-// FNV-1a 64 over the serialized pack: every byte the GPU would see.
-std::uint64_t pack_bytes_hash(const GpuPack& pack) {
+// FNV-1a 64 over every array of a cloud, bit patterns of the floats.
+std::uint64_t cloud_hash(const SplatCloud& cloud) {
     std::uint64_t h = 0xCBF29CE484222325ull;
-    for (const std::uint8_t byte : pack.serialize()) {
-        h ^= byte;
-        h *= 0x100000001B3ull;
+    for (const std::vector<float>* array :
+         {&cloud.positions, &cloud.log_scales, &cloud.rotations, &cloud.opacities, &cloud.dc, &cloud.sh}) {
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(array->data());
+        for (std::size_t i = 0; i < array->size() * sizeof(float); ++i) {
+            h ^= bytes[i];
+            h *= 0x100000001B3ull;
+        }
     }
     return h;
 }
@@ -52,16 +56,16 @@ TEST(ConformanceScenes, OverlapSceneIsInsideTheCubeAndDeterministic) {
     }
 }
 
-// The probe compares images across GPUs, so every platform must pack the same splats: pinned
-// hashes of the probe's scenes catch a compiler or standard library that rounds differently
-// (MSVC, gcc in CI, the NDK's clang on the phone).
-TEST(ConformanceScenes, PackedBytesArePinned) {
-    Result<GpuPack> chiral = pack_synthetic(make_chiral_scene());
+// The probe compares images across GPUs, so every platform must generate the same splats: the
+// generators use only IEEE-exact arithmetic (+ - * / sqrt), so their output is pinned bit for bit
+// (MSVC, gcc in CI, the NDK's clang). The packs are not: build_pack's sigmoid and chunk bounds
+// call std::exp, which C libraries round differently in the last bit (docs/cross-vendor.md).
+TEST(ConformanceScenes, GeneratedSplatsArePinned) {
+    EXPECT_EQ(cloud_hash(make_chiral_scene()), 11859416823249425416ull);
+    EXPECT_EQ(cloud_hash(make_overlap_scene(200'000, 1)), 7993362757102038792ull);
     Result<GpuPack> overlap = pack_synthetic(make_overlap_scene(200'000, 1));
-    ASSERT_TRUE(chiral);
     ASSERT_TRUE(overlap);
-    EXPECT_EQ(pack_bytes_hash(chiral.value()), 6346143744869238289ull);
-    EXPECT_EQ(pack_bytes_hash(overlap.value()), 17551251064648025178ull);
+    EXPECT_EQ(overlap.value().header.count, 200'000u);
 }
 
 }  // namespace
