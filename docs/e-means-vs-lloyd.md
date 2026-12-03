@@ -369,8 +369,11 @@ from [loopce/gaussiansplats](https://huggingface.co/datasets/loopce/gaussianspla
   costs 6–8 % loss. Since NEON made full training 3–19 s, the import does not use it.
 * e-means pays a barrier per mini-batch. With an equal static work split, the S24 Ultra's two small
   cores made it 12–58 % slower per distance evaluation than Lloyd. A dynamic split removed that.
-* The paper is a preprint (v1). Its own headline numbers (embedding datasets, 200–3,072 dimensions)
-  are not reproduced here; only this palette task is.
+* The paper is a preprint. These results come from a trainer that implements its v1 (2026-11-06).
+  v2 (2026-11-27) changes how dead entries are chosen and split (by removal cost, along the cluster's
+  long axis); what that could change for palettes, and how to measure it, is in
+  [sh1-palette-research.md](sh1-palette-research.md) §3.2. The paper's own headline numbers
+  (embedding datasets, 200–3,072 dimensions) are not reproduced here; only this palette task is.
 
 Figures: `python scripts/plot_emeans.py`, regenerated from the committed CSVs. Renders:
 `scripts/make_palette_media.py` (usage in its header). Dimension study: `scripts/palette_dims.py`

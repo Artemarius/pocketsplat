@@ -96,9 +96,11 @@ by splitting the largest.
 
 **e-means** (Meta FAIR, arXiv 2611.09501 v1, 2026-11-06; https://e-means.github.io/; reference code in
 the Faiss repository under `contrib/e_means`) is a mini-batch k-means with exponential-moving-average
-updates. The paper reports reaching the 25-epoch Lloyd loss in 1.4 to 2.6 epochs on embedding datasets,
-8 to 15× CPU wall-clock against Faiss, and far fewer dead clusters. These are the authors' numbers from
-a preprint; none are reproduced here yet.
+updates. v1 reports beating Flash-KMeans' 25-epoch loss in 1.4 to 2.6 epochs on embedding datasets
+(Section 4.3), CPU wall-clock 9.0–15.0× faster than Faiss's Lloyd to the same loss (Table 11) and far
+fewer dead clusters. These are the authors' numbers from a preprint, not reproduced here. (This note
+said "8 to 15×" until 2026-12-03; the 8.0× in that table is a GPU figure against Flash-KMeans.) v2
+changes the revival and the headline numbers: §3.2.
 
 What is open for our case:
 
@@ -168,6 +170,94 @@ would be outside the fitted range too, and that size is no longer swept.
 Work is counted as point–centroid distance pairs, which do not depend on the machine: Lloyd evaluates
 m·k per epoch, e-means m·k per epoch in batches, Hamerly m·k in its first epoch, then k² for the
 centroid distances plus k per point it cannot skip.
+
+### 3.2 Paper v2 (2026-11-27): revival by removal cost
+
+The trainer in §3.1 implements **v1** of the paper (arXiv 2611.09501v1, 2026-11-06). Every e-means
+number in this note, in [e-means-vs-lloyd.md](e-means-vs-lloyd.md), in
+[palette-size.md](palette-size.md) and behind ADR-0017 comes from that trainer. v2 (2026-11-27,
+same arXiv id, no change log) keeps Eq. 2–7, the cosine schedule, the scaling laws (Table 2
+unchanged) and the initialisation. Its algorithmic change to the trainer is the dead-cluster
+revival (Section 4.1, Appendix J). Read 2026-12-03 from the arXiv HTML of both versions.
+
+| | v1 (what we run) | v2 |
+|---|---|---|
+| Check | every 5 batches | every F = 5 batches |
+| Candidates | N_j < τ · mean N, τ = 0.1 (mass) | removal cost R_i = 0 or R_i < τ_R · median R, τ_R = 0.3, lowest cost first |
+| Removal cost | — | EMA of Σ (d2 − d1) over the cluster's batch points (Eq. 17): squared distance to the second-nearest centroid minus to the nearest, i.e. the loss increase if the centroid were deleted |
+| Donor | drawn ∝ N without replacement (we: among live clusters) | non-candidates by decreasing ‖U_j‖, where U_j is an EMA of the cluster's largest-variance direction (Oja's rule, Eq. 18) |
+| Gate | none: every candidate is moved | a pair moves only if (2/π)‖U_j‖ > R_i (the donor's estimated split gain exceeds the candidate's removal cost); revival stops at the first pair that fails |
+| Split | c_j ⊙ (1 ± δ), δ = bf16 epsilon (Eq. 8): two near-identical copies | c_j ± s_j u_j, s_j = √(2‖U_j‖ / (π N_j)) (Eq. 19): the two half-means of a Gaussian along its long axis |
+| Last epoch | not specified | points made stale by a late revival are relabelled (Algorithm 1, line 12) |
+
+v2's stated reason (Appendix J, citing Weiss 2026): selection by mass cannot tell a small redundant
+cluster from a small cluster that covers a rare, isolated group, so v1 "repeatedly removed
+non-redundant centroids".
+
+**The paper's own size of the effect is small.** In v2's revival ablation (Table 22, DEEP 1M,
+d = 96, k = 16,384) the full v2 revival reaches test MSE 0.38630 with 13 dead clusters. Changing
+one part back gives 0.38705 for mass-based candidates and 0.38689 for the ε split: each part is
+worth 0.15–0.19 %. Comparisons across the two versions' tables are not clean: the "no revival" arm
+itself moved from 0.39448 to 0.39613 between v1 and v2. v2's faster headline (0.7–1.6 epochs to
+beat Flash-KMeans at 25 epochs, against v1's 1.4–2.6) also comes with new baseline versions (Faiss
+1.12.0 in v1, 1.14.3 and 1.16.0 in v2) and changed baseline numbers, so it cannot be put down to
+the revival alone.
+
+**What it could change for SH 1 palettes** (analysis, not measured):
+
+* **Rare view-dependent colour.** The candidates v2 protects are small clusters far from every
+  other entry. In an SH 1 palette those are the few splats with unusual view-dependence (a strong
+  highlight, a colour that flips with the angle). v1 can take their entry away when its mass falls
+  below a tenth of the mean; those splats then snap to a distant entry. The mean loss barely moves,
+  but the error lands on a few splats and could show as lost or wrong highlights. None of our
+  metrics would see it: the loss is a mean, "dead" counts only empty entries, and the image tests
+  report PSNR over the whole frame. The per-splat error tail (p99, p99.9) and error maps would.
+* **SPZ lattices keep their benefit.** hornedlizard's quantized SH 1 (106 K distinct vectors among
+  765 K splats) is where v1's revival beat Lloyd-25 by 12 % (§6, Phase B), against a Lloyd that
+  left 245 of 4,096 entries empty. An empty cluster has R = 0, which v2 always treats as a
+  candidate, so v2 should keep most of that gain. (Which entries v1 actually revived there was not
+  recorded.)
+* **Splits that separate at once.** v1's ε split leaves two copies at ±2^-7 of the donor (2^-6
+  apart, relative) that must drift apart through later updates. Our runs have few updates (3 epochs of n/B batches, B from
+  1,024 to 32,768) and a step that anneals to a tenth, so a late split can stay a near-duplicate
+  pair: wasted palette that the "dead" count does not show. v2 places the two entries ±s_j along the
+  donor's long axis immediately.
+* **No harmful revival.** v1 revives every candidate. v2's gate moves a centroid only when the
+  split is estimated to gain more than the removal costs.
+* **Last epoch.** Our import assigns every splat to the finished palette afterwards (§3.1), so v2's
+  relabelling rule does not apply here. One difference remains: when a split happens in the last
+  epoch, our last-epoch sums mix the points assigned before and after the split; Faiss's reference
+  clears them (so does the port below).
+
+**What adopting it would cost.** v2 needs, for every batch point, the squared distance to the
+second-nearest entry as well as the nearest. The CPU kernel can track a second best in two scalars.
+The GPU assignment (§6, Phase 10) returns labels only, so its shader variants would have to return
+d1 and d2 (or reduce R on the GPU): a shader change, which needs phone timing, with the second
+best kept in scalars because of the Adreno 750's per-invocation-array trap (CLAUDE.md §5). The state grows by one
+float R and nine floats U per entry, about 0.6 MB at 16,384 entries. The pack format does not
+change, and existing packs stay valid; new imports would get different palettes, which needs an
+ADR-0017 amendment with measurements (CLAUDE.md §9).
+
+**Prior art in the owner's code.** A k-means port of this trainer in another, private project of
+the same author (from commit 296b213, MIT) already implements the v2 revival, reading Faiss's
+`contrib/e_means` for the constants v2 leaves open: R and U start at zero, each axis starts as a
+random unit vector, donors need N > 0, a candidate with R ≤ 0 always moves, and a last-epoch split
+clears both clusters' last-epoch sums. It is a starting point for a port back; being the same
+author's MIT code, it needs no third-party licence entry.
+
+**Proposed measurement (desktop study, not run yet).**
+
+1. `palettebench`: a `--revival v1|v2|off` option in the d-generic trainer; the shipping trainer
+   stays untouched until the study decides.
+2. The six Phase B scenes, k 4,096 and 16,384, three seeds, e-means 3 epochs. Report loss against
+   Lloyd-25, dead entries, a new **near-duplicate count** (entries closer to another entry than a
+   small fraction of the median nearest-entry distance), revivals per epoch, and the **per-splat
+   error tail** (p99, p99.9 of ‖SH1 − entry‖²).
+3. Images at the home view: v1 palette, v2 palette and direct SH 1, with error maps and data-chosen
+   crops where v1 and v2 differ most.
+4. Decision: adopt (with the CPU and GPU kernels, phone timing and an ADR-0017 amendment) only if
+   the error tail or the error maps improve visibly; a mean-loss gain of a few tenths of a percent
+   alone does not justify a shader change. Otherwise record a negative result.
 
 ## 4. Protocol
 
