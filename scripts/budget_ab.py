@@ -12,6 +12,10 @@ output, i.e. the import before its budget step), with numpy, without touching th
                of the positions), r = the q-quantile of d. Inside the core the order is today's;
                outside, a splat counts by about how large it looks from the core.
 
+With --splatconv, the arms come from the C++ rule (`splatconv clean --budget-core Q` with every other
+op neutral, i.e. splatcore::select_budget, the import's and the partial open's code); the numpy arm
+is still computed, and the CSV records how many kept splats the two choose differently.
+
 Each arm's kept splats are written as a PLY and rendered by the desktop host (exact settings:
 32-bit keys, no cull) against the uncut scene at three sets of poses:
   home      the uncut scene's start view (ADR-0014), swung +-12.5 / 25 deg and pulled to 0.6 (10 poses)
@@ -19,12 +23,16 @@ Each arm's kept splats are written as a PLY and rendered by the desktop host (ex
   own       the arm's own start view (what the app opens with after that import), swung as `home`;
             also reported: how far its focus lies from the uncut scene's focus, in units of the
             uncut start distance.
+Visible splats (the desktop's default renderer settings) at the uncut start view and at the arm's
+own start view give the render cost the cut leaves the app with.
 
 Usage:
   python scripts/budget_ab.py --exe build/desktop/Release/pocketsplat-desktop.exe --work bench-out/budget \\
-      --scene stump --scene truck --budget 1000000 --csv docs/benchmarks/budget-<hash>-<date>.csv
+      --scene stump --scene truck --budget 1000000 --csv docs/benchmarks/budget-<hash>-<date>.csv \\
+      [--splatconv build/tools/splatconv/Release/splatconv.exe]
 
---work holds <scene>.clean.ply; arm PLYs and frames are written next to them. stdlib + numpy only.
+--work holds <scene>.clean.ply; arm PLYs and frames are written next to them. Frames are deleted after
+scoring except each set's centre pose (--keep-frames keeps all). stdlib + numpy only.
 """
 import argparse
 import csv
@@ -75,6 +83,18 @@ def importances(props, arr, quantiles):
     return rules
 
 
+def cpp_arm(splatconv, src, dst, budget, q):
+    """The C++ budget cut alone: every other clean op is made a no-op, the order is kept."""
+    run([splatconv, "clean", src, dst, "--alpha", "0", "--scale-frac", "1e9", "--no-needle-clamp", "--no-sor",
+         "--no-morton", "--budget", budget, "--budget-core", q])
+
+
+def row_keys(arr, props):
+    col = {p: i for i, p in enumerate(props)}
+    xyz = np.ascontiguousarray(arr[:, [col["x"], col["y"], col["z"]]], dtype="<f4")
+    return xyz.view(np.dtype((np.void, 12))).ravel()
+
+
 def run(cmd):
     out = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if out.returncode != 0:
@@ -122,6 +142,24 @@ def render(exe, ply, size, poses, out_dir):
     return imgs
 
 
+def visible(exe, ply, size, pose, out_dir):
+    """Visible splats at one pose: the pose repeated 4 frames (the count lags 2), last CSV row."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pf, csv_path = out_dir / "visible-poses.txt", out_dir / "visible.csv"
+    e, f, u = pose
+    pf.write_text(f"{fmt(e)} {fmt(f)} {fmt(u)}\n" * 4)
+    run([exe, ply, "--offscreen", "--no-hud", "--width", size[0], "--height", size[1], "--pose-file", pf,
+         "--csv", csv_path])
+    rows = list(csv.DictReader(line for line in csv_path.open() if not line.startswith("#")))
+    return int(rows[-1]["visible"])
+
+
+def prune_frames(out_dir, keep_index):
+    for ppm in out_dir.glob("frame_*.ppm"):
+        if ppm.name != f"frame_{keep_index:04d}.ppm":
+            ppm.unlink()
+
+
 def compare(imgs, refs):
     ps, off8 = [], []
     for a, b in zip(imgs, refs):
@@ -138,7 +176,9 @@ def main():
     ap.add_argument("--work", required=True, type=Path)
     ap.add_argument("--scene", action="append", required=True)
     ap.add_argument("--budget", type=int, default=1000000)
-    ap.add_argument("--quantiles", type=float, nargs="+", default=[0.25, 0.5])
+    ap.add_argument("--quantiles", type=float, nargs="+", default=[0.02, 0.05, 0.1])
+    ap.add_argument("--splatconv", type=Path, help="make the arms with the C++ rule (select_budget)")
+    ap.add_argument("--keep-frames", action="store_true")
     ap.add_argument("--width", type=int, default=864)
     ap.add_argument("--height", type=int, default=1872)
     ap.add_argument("--csv", required=True)
@@ -146,6 +186,7 @@ def main():
     exe = args.exe.resolve()
     size = (str(args.width), str(args.height))
     swings, rows = [-25, -12.5, 0, 12.5, 25], []
+    centre = {"home": 2, "overview": 1, "own": 2}  # the unswung pose of each set, kept as images
     for scene in args.scene:
         src = (args.work / f"{scene}.clean.ply").resolve()
         header, props, arr = read_ply(src)
@@ -155,19 +196,40 @@ def main():
                 "overview": poses_around(focus, eye, up, [2.0, 4.0, 8.0], [-25, 0, 25])}
         work = args.work / scene
         refs = {k: render(exe, src, size, p, work / f"full-{k}") for k, p in sets.items()}
+        if not args.keep_frames:
+            for k in sets:
+                prune_frames(work / f"full-{k}", centre[k])
+        full_visible = visible(exe, src, size, sets["home"][2], work / "full-visible")
+        keys = row_keys(arr, props) if args.splatconv else None
         for rule, imp in importances(props, arr, args.quantiles).items():
             n = min(args.budget, arr.shape[0])
             keep = np.sort(np.argpartition(-imp, n - 1)[:n])  # file (Morton) order kept
             ply = work / f"{scene}.{rule}.ply"
-            write_ply(ply, header, arr[keep])
+            differ = ""
+            if args.splatconv:
+                q = 1 if rule == "world" else float(rule[4:])
+                cpp_arm(args.splatconv.resolve(), src, ply, args.budget, q)
+                _, cprops, carr = read_ply(ply)
+                cpp_kept = np.isin(keys, row_keys(carr, cprops))
+                differ = int(n - np.count_nonzero(cpp_kept[keep]))
+            else:
+                write_ply(ply, header, arr[keep])
             f2, e2, u2 = home(exe, ply, size)
             own = poses_around(f2, e2, u2, [1.0, 0.6], swings)
             results = {k: compare(render(exe, ply, size, p, work / f"{rule}-{k}"), refs[k]) for k, p in sets.items()}
             results["own"] = compare(render(exe, ply, size, own, work / f"{rule}-own"),
                                      render(exe, src, size, own, work / f"full-own-{rule}"))
+            if not args.keep_frames:
+                for k in results:
+                    prune_frames(work / f"{rule}-{k}", centre[k])
+                prune_frames(work / f"full-own-{rule}", centre["own"])
             moved = math.dist(f2, focus) / dist
-            row = {"scene": scene, "rule": rule, "input_splats": arr.shape[0], "kept": n,
-                   "own_focus_moved": f"{moved:.2f}", "own_distance_ratio": f"{math.dist(f2, e2) / dist:.2f}"}
+            row = {"scene": scene, "rule": rule, "source": "cpp" if args.splatconv else "numpy",
+                   "cpp_vs_numpy_differ": differ, "input_splats": arr.shape[0], "kept": n,
+                   "own_focus_moved": f"{moved:.2f}", "own_distance_ratio": f"{math.dist(f2, e2) / dist:.2f}",
+                   "full_home_visible": full_visible,
+                   "home_visible": visible(exe, ply, size, sets["home"][2], work / f"{rule}-visible"),
+                   "own_visible": visible(exe, ply, size, own[2], work / f"{rule}-own-visible")}
             for k, (ps, off8) in results.items():
                 row[f"{k}_psnr_min"] = f"{min(ps):.2f}"
                 row[f"{k}_psnr_mean"] = f"{sum(ps) / len(ps):.2f}"
@@ -176,11 +238,13 @@ def main():
             rows.append(row)
             print(f"{scene:>8} {rule:>9}: home {row['home_psnr_min']}/{row['home_psnr_mean']}  overview "
                   f"{row['overview_psnr_min']}/{row['overview_psnr_mean']}  own {row['own_psnr_min']}/"
-                  f"{row['own_psnr_mean']} dB  own focus moved {moved:.2f}, distance x{row['own_distance_ratio']}",
-                  flush=True)
+                  f"{row['own_psnr_mean']} dB  own focus moved {moved:.2f}, distance x{row['own_distance_ratio']}"
+                  f"  visible home {row['home_visible']} own {row['own_visible']} (full {full_visible})"
+                  + (f"  cpp/numpy differ {differ}" if args.splatconv else ""), flush=True)
         with open(args.csv, "w", newline="") as f:
             f.write(f"# budget_ab.py: budget {args.budget}, {args.width}x{args.height}, exact render (32-bit keys, "
-                    f"no cull), reference = the uncut cleaned scene; desktop RTX\n")
+                    f"no cull), reference = the uncut cleaned scene; visible counts at the desktop's default "
+                    f"settings; desktop RTX\n")
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
