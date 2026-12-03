@@ -67,7 +67,7 @@ def text_strip(lines, width, height):
     return img
 
 
-def colour_bar(width, height, vmax):
+def colour_bar(width, height, vmax, what="|palette − direct SH 1|"):
     fig = plt.figure(figsize=(width / 100, height / 100), dpi=100)
     fig.patch.set_facecolor(np.array(SURFACE) / 255)
     ax = fig.add_axes([0.25, 0.45, 0.5, 0.22])
@@ -78,7 +78,7 @@ def colour_bar(width, height, vmax):
     ax.tick_params(colors=INK2, labelsize=10, length=3)
     for s in ax.spines.values():
         s.set_visible(False)
-    fig.text(0.5, 0.86, "error per pixel: |palette − direct SH 1|, mean over R, G, B, in 8-bit levels",
+    fig.text(0.5, 0.86, f"error per pixel: {what}, mean over R, G, B, in 8-bit levels",
              color=INK2, fontsize=10.5, ha="center", va="center", family=["Segoe UI", "DejaVu Sans"])
     fig.canvas.draw()
     img = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy()
@@ -172,6 +172,7 @@ def main():
     ap.add_argument("--reference", required=True, type=Path, help="the direct SH 1 pack (or any scene file)")
     ap.add_argument("--reference-label", default="direct SH 1|reference, no palette",
                     help="the reference panel's two caption lines, separated by |")
+    ap.add_argument("--error-label", default="|palette − direct SH 1|", help="what the colour bar measures")
     ap.add_argument("--raw-top", action="store_true", help="also show each variant's render above its error map")
     ap.add_argument("--variant", action="append", required=True, help="label=pack; the first two choose the crops")
     ap.add_argument("--title", default="", help="caption line above the figure")
@@ -260,7 +261,7 @@ def main():
         cells = [enlarge(ref[y:y + ch, x:x + cw], args.zoom)]
         cells += [enlarge(m[y:y + ch, x:x + cw], args.zoom) for m, _ in maps]
         local = [psnr(img[y:y + ch, x:x + cw], ref[y:y + ch, x:x + cw]) for _, img in shots]
-        heads = [text_strip(["direct SH 1", f"{cw} × {ch} px, × {args.zoom}"], cell, 56)]
+        heads = [text_strip([ref_lines[0], f"{cw} × {ch} px, × {args.zoom}"], cell, 56)]
         heads += [text_strip([label, f"{v:.1f} dB in this box"], cell, 56) for (label, _), v in zip(shots, local)]
         parts.append(text_strip([caption], width, 40))
         parts.append(hstack([vstack([h, c], cell, 0) for h, c in zip(heads, cells)]))
@@ -270,7 +271,7 @@ def main():
             raw = [blank] + [vstack([text_strip([label, "rendered pixels"], cell, 56),
                                      enlarge(img[y:y + ch, x:x + cw], args.zoom)], cell, 0) for label, img in shots]
             parts.append(hstack(raw))
-    parts.append(colour_bar(width, 90, args.vmax))
+    parts.append(colour_bar(width, 90, args.vmax, args.error_label))
     figure = vstack(parts, width)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
