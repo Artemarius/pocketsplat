@@ -34,7 +34,7 @@ makes the same choice through `subset_pack`.
    keeps the far background where it matters on screen, and quotas add a grid size to tune.
 
 **Decision**: option 3 with q = 0.05, used by both the import's budget prune and the
-partial open (`splatcore::select_budget`, shared by `prune_budget` and `subset_pack`). Today's rule
+partial open (`splatcore::select_budget`, shared by `prune_budget` and `subset_pack`). The world rule
 stays reachable: `--budget-core 1` in `splatconv clean` / `import`, or
 `ImportOptions::budget_core_quantile = kBudgetWorldRule`. The per-chunk `importance_max` in the pack
 (op 7) keeps `I` as it is: only the choice of which splats survive the cut changes.
@@ -57,7 +57,7 @@ splats as the numpy prototype (0–1 of 1 M differ per arm) and reproduce the pr
 Scenes 1–6 are the ones the prototype was designed on; scenes 7–13 were run only after the rule
 and q were fixed.
 
-| Scene | Splats in | Start view min / mean (dB), today → core | Far mean (dB) | Own start view min (dB) | Own start view moved (× start distance) | Visible at own start view |
+| Scene | Splats in | Start view min / mean (dB), world → core | Far mean (dB) | Own start view min (dB) | Own start view moved (× start distance) | Visible at own start view |
 |---|---|---|---|---|---|---|
 | stump | 4.05 M | 16.7 / 17.1 → **24.4 / 25.4** | 21.5 → 30.9 | 28.6 → 26.2 | 5.12 → 0.23 | 439 k → 188 k |
 | bicycle | 4.48 M | 12.6 / 16.4 → **22.8 / 24.1** | 26.3 → 27.1 | 25.3 → 26.2 | 2.06 → 0.28 | 162 k → 213 k |
@@ -75,15 +75,15 @@ and q were fixed.
 
 * **Scenes with a subject** (11 of 13: outdoor 360° captures, objects, the kitchen counter): +6 to
   +11 dB at the start view, and the cut scene's own start view stays on the subject (it moved by at
-  most 0.28 of the start distance; under today's rule up to 5.1). The own-start-view score drops on
-  stump (28.6 → 26.2 dB) and bluefors (36.3 → 33.6 dB) because today's cut is scored at its own
+  most 0.28 of the start distance; under the world rule up to 5.1). The own-start-view score drops on
+  stump (28.6 → 26.2 dB) and bluefors (36.3 → 33.6 dB) because the world-rule cut is scored at its own
   view, which moved to the background it kept: stump's looks at trees 67 units away, so it compares
   well against the uncut scene there and shows nothing of the stump. Figure
-  (beetle, CC-BY-4.0, loopce/gaussiansplats): `../media/budget-beetle-home.webp`. Today's cut blurs
+  (beetle, CC-BY-4.0, loopce/gaussiansplats): `../media/budget-beetle-home.webp`. The world-rule cut blurs
   the plants in front of the car and the car's edges, and the core rule keeps them.
 * **Walk-through interiors** (drjohnson, playroom: houses captured from inside, no single subject):
   about neutral, and not fixed. The cut scene's own start view still moves away from the uncut
-  scene's (drjohnson 2.31 of the start distance, playroom 0.80; today 3.03 and 0.88), because the
+  scene's (drjohnson 2.31 of the start distance, playroom 0.80; world rule 3.03 and 0.88), because the
   start view is chosen from the cut splats and a house has no single centre for the rule to keep. The worst start-view pose loses 0.5 dB (drjohnson, 24.4 → 23.9 dB) and 1.3 dB (playroom, 33.8 →
   32.5 dB). In the playroom error map the two cuts lose detail in the same book covers, and the
   crops look the same. The cut scene's own start view is better (+3.9 and +4.3 dB). drjohnson is
@@ -97,8 +97,8 @@ and q were fixed.
   crops look the same at ×3. At 2× the core rule gains 2.6–10.5 dB (mean over the three poses) on 9 of the
   13 scenes; room and truck are even (+0.4, −0.5 dB), playroom −0.8 dB, and drjohnson loses 6.5 dB (53.4 → 46.9, still far above
   what its start view shows at 1 M).
-* **Other budgets** (`docs/benchmarks/budget-rules-f2388b1-2026-12-03.csv`, start view min, today →
-  core): stump at 500 K 15.8 → 21.1 dB and at 2 M 18.0 → 33.3 dB (today's rule still loses the stump
+* **Other budgets** (`docs/benchmarks/budget-rules-f2388b1-2026-12-03.csv`, start view min, world →
+  core): stump at 500 K 15.8 → 21.1 dB and at 2 M 18.0 → 33.3 dB (the world rule still loses the stump
   at 2 M, and its own start view still moves off it: 0.8 of the start distance, 4× as far away); beetle at 500 K 14.5 → 20.0 dB;
   drjohnson at 500 K 20.1 → 20.2 dB and at 2 M 35.9 → 35.3 dB. The rule behaves at 0.5–2 M as at
   1 M. Five scene–budget pairs only: the partial open's limits beyond that range are not measured.
@@ -108,12 +108,12 @@ and q were fixed.
   screen changes. Counts below are with the desktop's defaults (32-bit keys, no cull: every splat in
   the frustum). With the phone's settings (16-bit keys, cull 0.1 px) they are 0–9 % lower and
   compare the same way (`docs/benchmarks/budget-visible-f2388b1-2026-12-03.csv`; truck at the uncut
-  start view 333 k → 422 k, stump at its own start view 439 k → 188 k). Visible splats at each cut's own start view total 3.61 M under today's rule and
+  start view 333 k → 422 k, stump at its own start view 439 k → 188 k). Visible splats at each cut's own start view total 3.61 M under the world rule and
   3.43 M under the core rule over the 13 scenes, and per scene it goes either way (stump 439 k →
   188 k, giraffes 269 k → 389 k). At the uncut scene's start view the core rule shows more
   (stump 22 k → 186 k, the uncut scene 576 k), because it keeps what that view looks at.
 * **Import time**: two linear passes and four selections more (three medians and the quantile).
-  `prune_budget` on stump (4.05 M splats) took 0.21–0.30 s with today's rule and 0.43–0.50 s with
+  `prune_budget` on stump (4.05 M splats) took 0.21–0.30 s with the world rule and 0.43–0.50 s with
   the core rule (desktop, indicative only, the laptop is shared). A 1 M import on the S24U takes
   about 12 s (ADR-0017, since the GPU palette assignment); the added cut time there is an estimate,
   not a measurement: under a second, if the phone's CPU is within 3× of the laptop's.
@@ -131,7 +131,7 @@ and q were fixed.
   those. `scripts/opacity_prune_ab.py`'s 1 M arms model the app's default and follow it.
 * Far views of the background lose fine detail at 4–8× the start distance (above).
 * The fix holds through the app's own import path: `splatconv import` of the raw stump at 1 M opens
-  3.5 units from the stump with the core rule, against 67 units, at background trees, with today's.
+  3.5 units from the stump with the core rule, against 67 units, at background trees, with the world rule.
 * S24U check (owner: with the release APK): import stump at the defaults, and record the import
   time and the frame time at the start view, with the previous release's import as the control.
   Import time is dominated by the palette training, and the frame cost follows the visible count
