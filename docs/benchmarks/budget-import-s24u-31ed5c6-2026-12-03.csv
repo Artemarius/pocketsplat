@@ -1,0 +1,5 @@
+device,build,rule,source,budget,palette,rep,read_ms,clean_ms,pack_ms,palette_ms,write_ms,total_ms,skin_before_c,skin_after_c,thermal_after
+s24u,8edb263-dirty (0.6.0),world,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,16384,0,363,350,143,12627,35,13518,32.8,33.6,0
+s24u,8edb263-dirty (0.6.0),world,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,16384,1,361,322,135,14069,32,14919,33.0,33.5,0
+s24u,31ed5c6 (0.7.0),core q 0.05,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,16384,0,454,359,138,10492,27,11470,33.0,34.3,0
+s24u,31ed5c6 (0.7.0),core q 0.05,"stump-full.sh1.ply (4,049,567 splats, SH 1)",1000000,16384,1,309,355,137,11686,34,12521,32.9,34.1,0

@@ -187,7 +187,10 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   differently). Desktop RTX 3060, 864×1872, exact render.
   `budget-rules-f2388b1-*`: the same at 500 K and 2 M (stump, beetle, drjohnson; `budget` column).
   `budget-visible-f2388b1-*`: the 1 M arms' visible splats only, also at the phone's settings
-  (16-bit keys, cull 0.1 px).
+  (16-bit keys, cull 0.1 px). `budget-import-s24u-<hash>-*`: the app's import of stump at 1 M on
+  the S24U with each rule (0.6.0 build = world, 0.7.0 = core): per import the `import timing`
+  stages and total ms, skin before / after; the matching `frame-s24u-*-stump-1m-{world,core}-*-home`
+  files hold the 60 s start-view bench of each imported pack.
 - `quality-<device>-<hash>-<w>x<h>.csv` — image-quality A/B of renderer variants from
   `scripts/quality_ab.py` (desktop host, offscreen at the phone's pixel count): PSNR against the
   exact reference at six fixed poses, share of pixels that moved > 2 LSB, and the visible-splat

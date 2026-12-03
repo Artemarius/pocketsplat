@@ -132,10 +132,17 @@ and q were fixed.
 * Far views of the background lose fine detail at 4–8× the start distance (above).
 * The fix holds through the app's own import path: `splatconv import` of the raw stump at 1 M opens
   3.5 units from the stump with the core rule, against 67 units, at background trees, with the world rule.
-* S24U check (owner: with the release APK): import stump at the defaults, and record the import
-  time and the frame time at the start view, with the previous release's import as the control.
-  Import time is dominated by the palette training, and the frame cost follows the visible count
-  above.
+* S24U check (2026-12-03, release commit 31ed5c6 against the 0.6.0 build as the control; stump
+  4.05 M SH 1 PLY, scripted imports at the 1 M default with the palette on, then 60 s swinging
+  about the imported pack's own start view at 16-bit keys and cull 0.1, 864×1872, thermal status 0
+  throughout; `docs/benchmarks/budget-import-s24u-31ed5c6-2026-12-03.csv`,
+  `frame-s24u-*-stump-1m-{world,core}-16bit-c0.1-triangle-home-*.csv`):
+  * import: the `clean` stage, which includes the cut, 322–350 ms → 355–359 ms; total 13.5–14.9 s →
+    11.5–12.5 s (the palette time varies with the splats it trains on, not with the rule);
+  * frame: GPU 4.65 → 4.71 ms (+1.3 %) at 180 fps either way. The core rule's start view shows
+    189 k splats instead of 431 k (the desktop predicted 188 k and 439 k), but they are the stump
+    close up: draw 2.00 → 3.31 ms, preprocess 1.42 → 0.70 ms, sort 1.15 → 0.61 ms.
+  The cut costs the phone nothing it would notice.
 
 **What would reopen it**: a scene class where the median centre is not where the user looks
 (several subjects far apart, a long corridor). Option 4 would then be the next step, for imports
