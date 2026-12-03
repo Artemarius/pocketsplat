@@ -245,10 +245,20 @@ random unit vector, donors need N > 0, a candidate with R ≤ 0 always moves, an
 clears both clusters' last-epoch sums. It is a starting point for a port back; being the same
 author's MIT code, it needs no third-party licence entry.
 
+**That port's measurements (2026-12-03, unpublished: a vocabulary study on 64-dimensional
+feature descriptors on the unit sphere, n ≈ 186–200 K, three seeds).** With the v2 revival,
+e-means-3 reaches 0.987 and 0.995 of Lloyd-25's loss at k 4,096 (two descriptor sets) and 0.950
+and 0.962 at k 16,384; without revival 1.005 / 0.998 and 0.986 / 0.979. Revival is worth 0.3–3.6 %
+of loss there, more at the larger k (about 11 points per centroid at 16,384). The study has no v1
+arm, so it shows that v2's revival works, not that it beats v1's. The paper's ablation puts the
+v1→v2 difference at a few tenths of a percent and revival against none at 2–3 %; the step from v1
+to v2 is the smaller of the two effects, and the one our study would measure.
+
 **Proposed measurement (desktop study, not run yet).**
 
 1. `palettebench`: a `--revival v1|v2|off` option in the d-generic trainer; the shipping trainer
-   stays untouched until the study decides.
+   stays untouched until the study decides. All three arms, so the v1→v2 step is measured, not
+   only revival against none (the arm that port's study lacks).
 2. The six Phase B scenes, k 4,096 and 16,384, three seeds, e-means 3 epochs. Report loss against
    Lloyd-25, dead entries, a new **near-duplicate count** (entries closer to another entry than a
    small fraction of the median nearest-entry distance), revivals per epoch, and the **per-splat
