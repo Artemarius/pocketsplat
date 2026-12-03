@@ -69,6 +69,14 @@ struct Args {
     float bg[3] = {0.05f, 0.06f, 0.08f};      // clear color (--bg r,g,b for viewer comparisons)
     bool home_view = false;                   // start at splatcore::estimate_home_view (the app's view)
     std::optional<glm::vec3> look_from, look_at, look_up;  // explicit view (RUB), e.g. a training camera
+    // --pose-file: one camera per frame ("eye focus up", each x,y,z), rendered in one process as a
+    // camera path; with --screenshot-dir every frame is written as frame_NNNN.ppm (temporal checks
+    // such as 16-bit key popping: consecutive frames share one GPU session, as in the app).
+    std::string pose_file, screenshot_dir;
+    struct Pose {
+        glm::vec3 eye, focus, up;
+    };
+    std::vector<Pose> poses;
     std::optional<glm::vec2> pick;  // depth pick at this pixel (SplatRenderer::request_pick)
     std::string coverage;           // coverage sidecar (.pscov); default: <scene stem>.pscov beside it
     bool no_coverage = false;
@@ -164,6 +172,10 @@ bool parse_args(int argc, char** argv, Args& args) {
             }
         } else if (arg == "--screenshot" && i + 1 < argc) {
             args.screenshot = argv[++i];
+        } else if (arg == "--pose-file" && i + 1 < argc) {
+            args.pose_file = argv[++i];
+        } else if (arg == "--screenshot-dir" && i + 1 < argc) {
+            args.screenshot_dir = argv[++i];
         } else if (arg == "--dist-scale" && i + 1 < argc) {
             args.dist_scale = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--framing-from" && i + 1 < argc) {
@@ -229,6 +241,7 @@ bool parse_args(int argc, char** argv, Args& args) {
                 "       [--no-chunk-contribution] [--draw-mode vertex6|instanced|indexed|triangle]\n"
                 "       [--draw-probe none|seq|tiny|clip|noblend|nofrag|copy]\n"
                 "       [--home-view] [--look-from x,y,z --look-at x,y,z [--up x,y,z]] [--pick x,y]\n"
+                "       [--pose-file poses.txt [--screenshot-dir DIR]]\n"
                 "       [--coverage file.pscov | --no-coverage] [--coverage-strength S]\n"
                 "       [--coverage-angles full,zero] [--visible-cap N] [--no-clip-floor]\n"
                 "       [--segment-splats N (a multiple of 65536)]\n");
@@ -468,6 +481,24 @@ int main(int argc, char** argv) {
     if (args.sh != 0 && args.sh != 1) {
         std::fprintf(stderr, "--sh must be 0 or 1\n");
         return 1;
+    }
+    if (!args.pose_file.empty()) {
+        std::ifstream poses(args.pose_file);
+        std::string eye, focus, up;
+        while (poses >> eye >> focus >> up) {
+            Args::Pose pose;
+            if (!parse_vec3(eye.c_str(), pose.eye) || !parse_vec3(focus.c_str(), pose.focus) ||
+                !parse_vec3(up.c_str(), pose.up)) {
+                std::fprintf(stderr, "--pose-file: expected 'eye focus up' (x,y,z each) per line\n");
+                return 1;
+            }
+            args.poses.push_back(pose);
+        }
+        if (args.poses.empty() || args.scene.empty() || args.bench) {
+            std::fprintf(stderr, "--pose-file needs a scene, at least one pose and no --bench\n");
+            return 1;
+        }
+        args.frames = args.poses.size();
     }
     if (args.bench && args.frames == 0) args.frames = 600;
     if (args.offscreen) args.hud = false;  // the HUD needs window input
@@ -710,6 +741,12 @@ int main(int argc, char** argv) {
                 // Deterministic full orbit over the run; also keeps the compute chain dirty so
                 // skip-when-static never idles the passes being measured.
                 camera.yaw += 6.2831853f / static_cast<float>(args.frames);
+            } else if (!args.poses.empty()) {
+                const Args::Pose& pose = args.poses[frame_count];
+                camera.target = pose.focus;
+                camera.fixed_eye = pose.eye;
+                camera.fixed_up = pose.up;
+                camera.distance = glm::length(pose.eye - pose.focus);
             } else {
                 update_camera(window, camera, scene_diag);
             }
@@ -835,9 +872,11 @@ int main(int argc, char** argv) {
         vkCmdEndRendering(cmd);
 
         const bool last_frame = args.frames > 0 && frame_count + 1 == args.frames;
-        if (last_frame && !args.screenshot.empty()) {
+        const bool every_frame = !args.screenshot_dir.empty();
+        if ((last_frame && !args.screenshot.empty()) || every_frame) {
             const VkDeviceSize bytes = VkDeviceSize{4} * fb_width * fb_height;
-            if (screenshot_buffer
+            if (screenshot_buffer.handle() != VK_NULL_HANDLE ||
+                screenshot_buffer
                     .init(context.allocator(), bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                           VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT)
                     .ok()) {
@@ -879,6 +918,16 @@ int main(int argc, char** argv) {
             } else if (present_result != VK_SUCCESS) {
                 break;
             }
+        }
+        if (every_frame && screenshot_pending) {
+            context.wait_idle();  // one capture buffer: drain before the next frame copies into it
+            char name[32];
+            std::snprintf(name, sizeof(name), "frame_%04llu.ppm",
+                          static_cast<unsigned long long>(frame_count));
+            write_ppm((std::filesystem::path(args.screenshot_dir) / name).string(),
+                      static_cast<const std::uint8_t*>(screenshot_buffer.mapped()), target_extent.width,
+                      target_extent.height, swapchain.format());
+            screenshot_pending = last_frame && !args.screenshot.empty();
         }
 
         ++frame_count;
