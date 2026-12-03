@@ -63,7 +63,8 @@ constexpr float kFastMinContribution = 0.1f;
 // Imported .ply/.spz scenes are cached as packs; bump when the import pipeline's output changes.
 // Not bumped for the SH1 palette (ADR-0017): a cached direct SH 1 pack still renders the same
 // scene, as the phone keeps its earlier imports, so only new imports get the palette.
-constexpr int kImportCacheVersion = 1;
+// 2: the budget cut keeps the subject (ADR-0020); a cached cut of a large capture may have lost it.
+constexpr int kImportCacheVersion = 2;
 // SH1 palette trained at import: sized by the imported splat count like the app's (ADR-0017
 // amendment, splatcore::sh1_palette_for_count).
 constexpr std::uint32_t kSh1PaletteEntries = splatcore::kSh1PaletteByCount;

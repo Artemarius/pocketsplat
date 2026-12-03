@@ -66,7 +66,7 @@ CleanOpStats remove_floaters_sor(SplatCloud& cloud, int k_neighbors = 16, float 
 // the cloud is already at or below the target.
 CleanOpStats truncate_sh(SplatCloud& cloud, int target_degree);
 
-// Budget ranking (op 6, docs/cleaning.md; ADR-0020 proposed). The world rule ranks by
+// Budget ranking (op 6, docs/cleaning.md; ADR-0020). The world rule ranks by
 // importance() alone, an area in world units: in a 360-degree capture the largest splats are the far
 // background, so a budget cut of a 4-6 M outdoor scene keeps the trees and loses the subject. The
 // core rule divides it by max(d, r)^2, where d is the distance from the scene's robust centre (the
@@ -75,9 +75,8 @@ CleanOpStats truncate_sh(SplatCloud& cloud, int target_degree);
 // core_quantile >= kBudgetWorldRule is the world rule (r = the largest d makes the divisor constant).
 inline constexpr float kBudgetWorldRule = 1.0f;
 // The rule every default below uses: the import (ImportOptions), the partial open (subset_pack),
-// splatconv. ADR-0020 (proposed) would make it the core rule at 0.05; until the owner accepts it, the
-// world rule.
-inline constexpr float kBudgetDefaultRule = kBudgetWorldRule;
+// splatconv. ADR-0020: the core rule at q = 0.05 (q 0.02-0.1 within 0.9 dB on 13 scenes).
+inline constexpr float kBudgetDefaultRule = 0.05f;
 
 // The max_count splats to keep, by the rule above: keep[i] != 0 for exactly min(n, max_count)
 // splats (all of them when n <= max_count). `positions` holds 3n floats, `importance` n values.

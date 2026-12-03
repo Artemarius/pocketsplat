@@ -69,7 +69,11 @@ flowchart LR
 * **Import** ([docs/cleaning.md](docs/cleaning.md), [docs/formats.md](docs/formats.md)): reads PLY
   (SH 0–3) and SPZ, converts the coordinate system (RDF → RUB with an SH parity table) and truncates
   SH to degree 1. It removes floaters and degenerate splats, sorts in Morton order and writes a GPU
-  pack with conservative chunk bounds. The SH 1 colour terms become a 16-bit index into a palette of
+  pack with conservative chunk bounds. A scene above the import budget (1 M splats by default) keeps
+  the splats that matter most as seen from the middle of the scene, not the largest ones, so a
+  360° capture keeps its subject instead of the far background
+  ([ADR-0020](docs/decisions/ADR-0020-budget-cut-ranks-by-distance-from-the-scene-core.md); stump
+  at 1 M: 16.7 → 24.4 dB at its start view). The SH 1 colour terms become a 16-bit index into a palette of
   16,384 vectors for scenes up to 1 M splats and 4,096 above ([why](docs/palette-size.md); v0.5.0:
   4,096 at every size), trained at import with e-means, which matches 25 epochs of Lloyd at an
   eighth of the work, also on the longer vectors of SH bands 2 and 3

@@ -1,9 +1,9 @@
 # ADR-0020 — The budget cut ranks splats by their importance relative to the scene's core
 
-**Status**: proposed (2026-12-03, S42). Implemented behind a parameter. The default is still
-today's rule (`kBudgetDefaultRule` = `kBudgetWorldRule`). Accepting this ADR switches the import, the
-partial open and `splatconv` to the core rule with q = 0.05 by changing that one line. The owner
-decides after looking at the images; an S24U run is optional (Consequences).
+**Status**: accepted (2026-12-03, S42, owner, after looking at the error maps). The import, the
+partial open and `splatconv` use the core rule with q = 0.05 (`kBudgetDefaultRule`); the world rule
+stays selectable. The Windows viewer's import cache is bumped to version 2, so a cached cut is
+re-imported. An S24U check follows with the release APK (Consequences).
 
 **Context**: the import keeps at most 1 M splats by default (`ImportOptions::max_splats`, op 6
 in `docs/cleaning.md`). It keeps the splats with the largest importance
@@ -33,7 +33,7 @@ makes the same choice through `subset_pack`.
 5. **Spatial quotas** (a share of the budget per voxel of the scene). Not studied: option 3 already
    keeps the far background where it matters on screen, and quotas add a grid size to tune.
 
-**Decision (proposed)**: option 3 with q = 0.05, used by both the import's budget prune and the
+**Decision**: option 3 with q = 0.05, used by both the import's budget prune and the
 partial open (`splatcore::select_budget`, shared by `prune_budget` and `subset_pack`). Today's rule
 stays reachable: `--budget-core 1` in `splatconv clean` / `import`, or
 `ImportOptions::budget_core_quantile = kBudgetWorldRule`. The per-chunk `importance_max` in the pack
@@ -125,16 +125,17 @@ and q were fixed.
 * The app's default import (1 M) and the partial open keep the subject of large captures. A scene
   imported before the switch keeps its pack. A re-import gives a different pack.
 * Bench continuity: `scripts/prepare_bench_scenes.py` makes its `-1m`/`-2m`/`-4m` variants through
-  `splatconv clean --budget`. It now pins those cuts to today's rule (`--budget-core 1` by default),
-  so a regenerated variant holds the same splats as the one behind the recorded phone and competitor
-  CSVs whatever the library default. Whether new bench variants should move to the core rule is the
-  owner's call. `scripts/opacity_prune_ab.py`'s 1 M arms model the app's default and follow it.
+  `splatconv clean --budget`. They move to the core rule (owner, 2026-12-03): the script follows the
+  library default, and the local variants were regenerated. Phone and competitor CSVs recorded
+  before this date name world-rule variants; `prepare_bench_scenes.py --budget-core 1` rebuilds
+  those. `scripts/opacity_prune_ab.py`'s 1 M arms model the app's default and follow it.
 * Far views of the background lose fine detail at 4–8× the start distance (above).
 * The fix holds through the app's own import path: `splatconv import` of the raw stump at 1 M opens
   3.5 units from the stump with the core rule, against 67 units, at background trees, with today's.
-* An S24U check is optional. Import time is dominated by the palette training, and the frame cost
-  follows the visible count above. If the owner wants one: import stump at the defaults, and record
-  the import time and the frame time at the start view, before and after the switch.
+* S24U check (owner: with the release APK): import stump at the defaults, and record the import
+  time and the frame time at the start view, with the previous release's import as the control.
+  Import time is dominated by the palette training, and the frame cost follows the visible count
+  above.
 
 **What would reopen it**: a scene class where the median centre is not where the user looks
 (several subjects far apart, a long corridor). Option 4 would then be the next step, for imports
