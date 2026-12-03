@@ -8,7 +8,8 @@ current phase; `docs/` holds the design notes that this file only summarizes.
 Native Android Vulkan 1.3 viewer + editor for 3D Gaussian Splatting scenes, plus a portable C++20 core
 library (`splatcore`) and a desktop CLI (`splatconv`) for conversion and cleaning. The renderer
 (`splatrender`) is hosted both by a desktop GLFW window (development loop on an RTX 3060) and by the
-Android app (NDK). **Training is not part of this repo.**
+Android app (NDK). **Training is not part of this repo.** Building small scenes on the phone from
+posed captures is a recorded future direction, parked (ADR-0019): no training code until it is unparked.
 
 ## 2. Hard constraints — never violate
 
@@ -23,6 +24,10 @@ Android app (NDK). **Training is not part of this repo.**
    one function". The INRIA 3DGS reference code and `diff-gaussian-rasterization`, and 3DGS.cpp (LGPL),
    are **read-only references for ideas** — never copy code from them. When in doubt, implement from
    the paper and note the source in a comment.
+   *Exception (owner, 2026-12-03, ADR-0019, applies once that direction is unparked):* Qualcomm's
+   proprietary QNN / QAIRT runtime libraries may run depth networks on the phone's NPU, unmodified and
+   never committed. The inference library around them and every model's weights must still be
+   permissive.
 3. **Clean-room**: no code, shader text, file layouts or identifiers from any employer or closed
    codebase. Everything here is derived from public papers, public specs (SPZ, PLY, Vulkan) and
    permissive open source.
@@ -205,7 +210,7 @@ Environment facts learned the hard way:
 
 ## 9. Things not to do
 
-* Do not add SH 2/3, LOD, streaming, sort-free rendering, training, iOS, or a WebGPU build "for later".
+* Do not add SH 2/3, LOD, streaming, sort-free rendering, training (parked direction: ADR-0019), iOS, or a WebGPU build "for later".
 * Do not use `vulkan.hpp`, OpenGL ES, Unity, Filament, Kompute or any engine layer — thin wrappers only.
 * Do not silently change quantization, thresholds or default cleaning parameters; every such change is an
   ADR or a documented benchmark.
