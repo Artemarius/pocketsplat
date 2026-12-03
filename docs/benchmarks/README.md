@@ -182,7 +182,7 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   per scene and rule (`world` = importance alone, `core<q>` = importance / max(d, r_q)²) the cut's
   PSNR against the uncut cleaned scene at the start view (10 poses), far views (2×/4×/8×, 9 poses)
   and the cut's own start view (10 poses), how far that own start view moved, and the visible splats
-  at the uncut and the own start view. `budget-rules-4877986-*` is the numpy prototype on six scenes;
+  at the uncut and the own start view. `budget-rules-88017f4-*` is the numpy prototype on six scenes;
   `budget-rules-90e9acb-*` the C++ rule on 13 (`cpp_vs_numpy_differ`: kept splats the two choose
   differently). Desktop RTX 3060, 864×1872, exact render.
   `budget-rules-f2388b1-*`: the same at 500 K and 2 M (stump, beetle, drjohnson; `budget` column).
