@@ -112,8 +112,8 @@ if a lab's file pull fails.
 
 ## Results
 
-`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Nine GPUs
-from six GPU vendors. Every sort check is exact (7 sizes per variant), the chiral
+`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Ten GPUs
+that run PocketSplat, from six GPU vendors, plus two phones whose drivers offer only Vulkan 1.1. Every sort check is exact (7 sizes per variant), the chiral
 correlation is −0.986 everywhere, and validation reported nothing on the desktop GPUs. The lab
 phones ran the debug APK of 296b213 under Firebase Test Lab's Game Loop on 2026-12-03, all on
 Android 16; each passed every check on its first run. The Galaxy Z Flip7 ran the same APK on
@@ -128,6 +128,7 @@ Xclipse 940 and 530 to the decibel.
 | Xclipse 940 (Samsung 24.0.545) | Galaxy S24, Exynos 2400 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Xclipse 530 (Samsung 24.0.545) | Galaxy A55, Exynos 1480 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Xclipse 950 (Samsung 24.0.533) | Galaxy Z Flip7, Exynos 2500 (Samsung Remote Test Lab) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
+| Xclipse 920 (Samsung 24.3.9) | Galaxy S22, Exynos 2200 (Samsung Remote Test Lab, Android 15) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 77 / 51 / 46 |
 | Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
@@ -142,17 +143,19 @@ What the rows show:
   the renderer requires 16 lanes for the downsweep through subgroup size control: the path
   written for Intel, now confirmed on a phone GPU. Every device mapped invocations to subgroups
   linearly, which the ballot ranking's stability relies on.
-* **Two numerical families.** Intel, Adreno and both Xclipses render within 0.4 levels of the RTX
-  on average (51 dB on hornedlizard). Both Malis and PowerVR are at 0.9 levels (46 dB), with a
-  wider error spread: about 20 % of channel values off by 2 or more levels, against about 4 % for
-  the first family. No pixel on any GPU is off by more than 8 levels of 255, and the error maps
-  have no structure: no misplaced, missing or reordered splats, only an even grain. The first
-  family agrees with itself to 92–105 dB (the two Xclipses) and the two Malis to 78–83 dB, while
-  the families differ by 47 dB from each other. That pattern points to arithmetic precision in
-  the fragment or blend path (Mali and PowerVR rounding differently from the others), not to
-  anything in our code; the cause is not confirmed.
-* **16-bit keys cost the same everywhere:** 59.9–60.1 dB against the same GPU's 32-bit image on
-  hornedlizard, on all eight GPUs.
+* **Two numerical families, split by driver rather than vendor.** Intel, Adreno and the
+  Xclipse 940, 530 and 950 (Samsung driver 24.0.5xx) render within 0.4 levels of the RTX on
+  average (51 dB on hornedlizard). Both Malis, PowerVR and the Xclipse 920 (Samsung driver
+  24.3.9) are at 0.9 levels (46 dB), with a wider error spread: about 20 % of channel values off
+  by 2 or more levels, against about 4 % for the first family. No pixel on any GPU is off by more
+  than 8 levels of 255, and the error maps have no structure: no misplaced, missing or reordered
+  splats, only an even grain. The first family agrees with itself to 92–105 dB (the Xclipses on
+  24.0.5xx); the Xclipse 920 is closer to the Pixel 8's Mali (59 dB) than to those Xclipses
+  (47 dB). One GPU architecture family falling on both sides with different driver versions
+  points to the drivers' arithmetic in the fragment or blend path (for example reduced-precision
+  blending), not to the hardware and not to our code; the cause is not confirmed.
+* **16-bit keys cost the same everywhere:** 59.9–60.3 dB against the same GPU's 32-bit image on
+  hornedlizard, on every GPU that runs.
 
 ![Error maps of hornedlizard on five phone GPUs against the RTX 3060](media/xvendor-hornedlizard-errmap.webp)
 

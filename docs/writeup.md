@@ -311,9 +311,10 @@ Negative results are recorded with the measurement and a diagnosis, 31 of them i
 * **Spherical harmonics:** degree 0 and 1 only. This is deliberate: degree 3 would quadruple the
   per-splat colour data on a bandwidth-bound GPU.
 * **GPUs:** timed on two Adreno phones only. Correctness is measured more widely: the sort is exact
-  and the images agree within 8 levels of 255 on eight GPUs from six vendors, including two Malis,
-  two Xclipses and a PowerVR whose subgroups range from 4 to 128 lanes
-  ([cross-vendor.md](cross-vendor.md)). Older Malis (4- or 8-lane subgroups) are untested.
+  and the images agree within 8 levels of 255 on ten GPUs from six vendors, including two Malis,
+  four Xclipses and a PowerVR whose subgroups range from 4 to 128 lanes
+  ([cross-vendor.md](cross-vendor.md)). Phones whose drivers offer only Vulkan 1.1 (a Mali-G52
+  and a Mali-G68 with MediaTek's driver) cannot run it; the app says so.
 * **Start view:** estimated from the splats alone. On the 13 INRIA scenes, 9 open at a view like
   the capture's ([ADR-0012](decisions/ADR-0012-interactive-navigation.md)).
 * **No editing:** PocketSplat is a viewer.
