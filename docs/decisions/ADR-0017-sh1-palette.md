@@ -137,3 +137,26 @@ prune; the app, the Windows viewer and `splatconv import --sh1-palette auto` use
 Earlier imports are not redone (no viewer cache bump). Since the GPU assignment (S36, same palettes
 bit for bit): a 1 M import takes ~12 s instead of 24 s, an all-4.05 M import ~18 s instead of 21 s
 (`docs/sh1-palette-research.md` §6, Phase 10: palette assignment on the GPU).
+
+**Considered and not adopted (S40, 2026-12-03, owner's decision): the e-means paper's v2 revival.**
+The trainer of Decision 4 implements v1 of the e-means preprint (2026-11-06). v2 (2026-11-27) keeps
+the update rule and the batch laws and replaces the dead-cluster revival: candidates by removal
+cost (the loss increase if the entry were deleted) instead of mass, donors by their long axis, a
+gain gate, and a split along that axis instead of two near-identical copies. Measured on the desktop
+(`docs/emeans-v2-revival.md`; CSVs `palette-revival-9632b09-2026-12-03.csv`,
+`palette-revival-home-1a6d043-2026-12-03.csv`): six scenes, 4,096 and 16,384 entries, three seeds.
+
+*Evidence*:
+* Fit: v2's loss is 3.9–9.5 % below v1's and its p99.9 per-splat error 17–42 % lower on every scene,
+  size and seed; e-means-3 with v2 ends at 0.74–0.96 of Lloyd-25's loss (v1: 0.80–1.01). v1's
+  revival does worse than none on 10 of 12 cells, except on SPZ-compressed scenes, which need revival.
+* Image, at the app's home view (10 poses × 3 seeds, shipping sizes, against direct SH 1): −0.10
+  to +0.42 dB (beetle −0.10, museum1 and giraffes_statue +0.09, hornedlizard +0.42 within its seed
+  spread); pixels off by more than 4 levels −13 to −29 % on three scenes, under 2 % of the frame;
+  error maps alike, local differences no larger than between two v1 seeds.
+
+*Why not adopted*: no visible gain. And it would cost a change to the GPU assignment shader (every
+training point's second-nearest distance) with phone timing, different palettes for every new
+import, and a portable random sampler for v2's initial axes. Decision 4 is unchanged: e-means v1,
+3 epochs. The v2 trainer stays in `palettebench --revival` for later palette studies; a setting
+where palette error is visible (SH 3 palettes, smaller palettes) would reopen the question.

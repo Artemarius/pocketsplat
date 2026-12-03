@@ -254,13 +254,14 @@ arm, so it shows that v2's revival works, not that it beats v1's. The paper's ab
 v1→v2 difference at a few tenths of a percent and revival against none at 2–3 %; the step from v1
 to v2 is the smaller of the two effects, and the one our study would measure.
 
-**Measurement (desktop study, run 2026-12-03, S40; results in §6, "Phase 13").** In short: v2 fits
+**Measurement (desktop study, run 2026-12-03, S40; results in §6, "Phase 13", and
+[emeans-v2-revival.md](emeans-v2-revival.md)).** In short: v2 fits
 the SH 1 vectors much better than v1 (loss −3.9 to −9.5 %, p99.9 error −17 to −42 %, below Lloyd-25
 everywhere), far more than the paper's ablation suggests, and v1's revival does worse than no
 revival on 10 of 12 scene and size cells. On screen none of it shows: at the home view v2 moves PSNR
 by −0.10 to +0.42 dB (about 0.1 dB either way on three scenes), and the error maps differ no more
-than two seeds of v1 do. Recommendation: do not adopt; the shipping trainer stays v1 unless the
-owner decides otherwise.
+than two seeds of v1 do. **Decision (owner, 2026-12-03): not adopted**; the import keeps the v1
+trainer (reasons in [emeans-v2-revival.md](emeans-v2-revival.md) §7).
 The plan as run:
 
 1. `palettebench`: a `--revival v1|v2|off` option in the d-generic trainer; the shipping trainer
@@ -732,108 +733,32 @@ each, APK 0.5.0-027b57c (`benchmarks/palette-gpu-import-default-s24u-027b57c-202
 
 ### Phase 13: revival v1 / v2 / off (2026-12-03, S40, desktop)
 
-The plan of §3.2 on the six Phase B dumps (`bench-out/palette/sh1`), e-means 3 epochs, k 4,096 and
-16,384, seeds 1–3, three revival arms, 108 runs (`palette-revival-9632b09-2026-12-03.csv`,
-`scripts/palette_revival.py`, laptop at 4 threads and idle priority). Lloyd-25 is Phase B's
-Hamerly-25 on the same dumps (bit-identical to Lloyd). Checks: the v1 arm reproduces Phase B's
-e-means-3 rows exactly (museum1 k 4,096 seed 1: same loss, same 1,164 revivals) and splatcore's
-palettes and labels (`--check-production`); the images go through `splatconv pack
---palette-entries`, whose v1 pack is byte-identical to the production snapped pack (beetle k 4,096
-seed 1).
+Write-up, tables and figures: [emeans-v2-revival.md](emeans-v2-revival.md). The plan of §3.2 on the
+six Phase B dumps, e-means 3 epochs, k 4,096 and 16,384, seeds 1–3, three revival arms, 108 runs
+(`palette-revival-9632b09-2026-12-03.csv`), plus the v1 and v2 palettes of the four public scenes at
+the app's home view (`palette-revival-home-1a6d043-2026-12-03.csv`). Checks: the v1 arm reproduces
+Phase B's e-means-3 rows and splatcore's palettes exactly; Lloyd-25 is Phase B's Hamerly-25 on the
+same dumps; the image route (`splatconv pack --palette-entries`) turns v1's palette into a pack
+byte-identical to the production one, and the image packs' palettes have exactly the losses of the
+matching training rows.
 
-**Loss and tail, at each scene's shipping size** (seed means; v1 → v2 change in %, seed spreads
-within ±0.4 points for the loss and ±2.5 for p99.9; p99.9 in 8-bit levels, the RMS colour change
-over all directions as in [e-means-vs-lloyd.md](e-means-vs-lloyd.md)):
+* **Fit**: v2's loss is 3.9–9.5 % below v1's and its p99.9 error 17–42 % lower, on all 12 scene and
+  size cells and every seed; e-means-3 with v2 ends at 0.74–0.96 of Lloyd-25 (v1: 0.80–1.01).
+* **v1's revival**: no revival beats v1 on 10 of 12 cells (by 1.0–3.8 %); 7–80 % of v1's revivals
+  move entries v2 would keep. On hornedlizard's SPZ lattice revival is needed (without it 3,363 of
+  16,384 entries stay empty, loss +20 %); v2 leaves 12 empty where v1 leaves 881.
+* **On screen** (10 home-view poses × 3 seeds, shipping sizes): PSNR against direct SH 1 changes by
+  +0.09 (museum1), +0.42 (hornedlizard, inside its v1 seeds' 0.5 dB spread), −0.10 (beetle) and
+  +0.09 dB (giraffes_statue); pixels off by > 4 levels −13 to −29 % on three scenes, under 2 % of
+  the frame; error maps alike, local differences no larger than between two v1 seeds.
+* **Estimate**: 4.6–8.1 % lower loss would be worth only +0.20 to +0.37 dB even in full. The gain
+  is not on unimportant splats (opacity × area weighted loss ratio 0.88–1.02,
+  `scripts/palette_weight_diag.py`); v2's coarser `sh1_scale` (+7–17 %) costs ~0.02 dB.
 
-| scene (k) | loss / Lloyd-25: v1 · v2 · off | loss v2 vs v1 | off vs v1 | p99.9 v2 vs v1 | p99.9 levels v1 → v2 | unused entries v1 · v2 · off |
-|---|---|---|---|---|---|---|
-| museum1 (16,384) | 0.984 · 0.911 · 0.968 | −7.4 % | −1.6 % | −40.9 % | 5.39 → 4.14 | 0 · 17 · 0 |
-| hornedlizard (16,384) | 0.804 · 0.739 · 0.965 | −8.1 % | +20.0 % | −17.0 % | 5.28 → 4.81 | 881 · 12 · 3,363 |
-| beetle (4,096) | 1.009 · 0.949 · 0.974 | −6.0 % | −3.5 % | −32.1 % | 10.44 → 8.60 | 0 · 0 · 7 |
-| truck (4,096) | 1.006 · 0.957 · 0.976 | −4.8 % | −2.9 % | −29.5 % | 7.81 → 6.56 | 0 · 0 · 0 |
-| giraffes_statue (4,096) | 0.990 · 0.945 · 0.979 | −4.6 % | −1.1 % | −20.6 % | 8.84 → 7.88 | 0 · 0 · 0 |
-| stump (4,096) | 0.988 · 0.949 · 0.967 | −4.0 % | −2.1 % | −21.4 % | 7.16 → 6.34 | 0 · 0 · 0 |
-
-At the other size the same holds: v2's loss is 3.9–9.5 % below v1's (largest at 16,384) and its
-p99.9 17–42 % lower, on all 12 scene and size cells, every seed.
-
-* **Far larger than in the paper's ablation.** There each of v2's two parts was worth 0.15–0.19 %
-  of test loss (DEEP 1M, d = 96, k 16,384; §3.2), a different dataset and metric; here v2 beats
-  v1 by 4–10 % of training loss, and e-means-3 with v2 ends below Lloyd-25 everywhere (0.74–0.96 of
-  its loss). With 3 epochs and few points per entry the shipping trainer revives an entry every few
-  batches, so how it revives matters.
-* **v1's revival mostly hurts.** No revival beats v1 on 10 of 12 cells (by 1.0–3.8 %). Of the
-  entries v1 revives, 7–80 % are ones v2 would call non-redundant at that check (removal cost above
-  0.3 × the median): 68–80 % on beetle, truck, giraffes and stump at 4,096, 7–16 % on museum1 and
-  hornedlizard, where many entries are still untouched at the first check. The exception is
-  hornedlizard's SPZ lattice: without revival 3,363 of 16,384 entries stay empty and the loss rises
-  20 %, so revival itself is needed there; v2 keeps that gain and leaves 12 entries empty where v1
-  leaves 881 (plus 201 exact duplicates).
-* **Near-duplicates are in the data, not in v1's split.** giraffes at 16,384: 983 entries closer to
-  another than 0.1 × the median nearest-entry distance under v1 and 1,063 without revival, but 4
-  under v2, whose low removal cost picks exactly such entries.
-* **Work.** v2 moves many more entries (museum1 16,384: 34,800 against v1's 12,400 over a run).
-  Laptop times are indicative only (shared machine): median v2 / v1 training time 1.04.
-
-**On screen** (`palette-revival-home-1a6d043-2026-12-03.csv`: `palette_home_ab.py --tag v1 v2`, the
-app's home view for the portrait frame, 5 swings × 2 distances, 864 × 1872, each palette pack
-against direct SH 1; v1 = the production packs of Phase 10, v2 through the route above; the image
-packs' palettes have exactly the losses of the matching table rows):
-
-| scene (k) | PSNR mean v1 (seeds) | v2 (seeds) | v2 − v1 | worst pose, seed mean v1 → v2 |
-|---|---|---|---|---|
-| museum1 (16,384) | 48.59 (48.58–48.60) | 48.68 (48.66–48.69) | +0.09 dB | 48.19 → 48.29 |
-| hornedlizard (16,384) | 48.55 (48.35–48.85) | 48.97 (48.68–49.23) | +0.42 dB | 47.60 → 48.09 |
-| beetle (4,096) | 46.30 (46.26–46.33) | 46.20 (46.16–46.25) | −0.10 dB | 45.89 → 45.74 |
-| giraffes_statue (4,096) | 46.03 (46.00–46.05) | 46.12 (46.08–46.17) | +0.09 dB | 45.44 → 45.51 |
-
-The pixel tail (per pixel the largest channel difference against direct SH 1; seed means of the
-pose means, maximum over all poses and seeds):
-
-| scene (k) | pixels > 4 levels, v1 → v2 | pixels > 8 levels | p99.9 (levels) | largest pixel error |
-|---|---|---|---|---|
-| museum1 (16,384) | 0.053 → 0.038 % | 0.0000 → 0.0001 % | 4.0 → 4.0 | 11 → 14 |
-| hornedlizard (16,384) | 0.469 → 0.394 % | 0.0014 → 0.0013 % | 5.4 → 5.2 | 15 → 16 |
-| beetle (4,096) | 0.831 → 0.850 % | 0.0120 → 0.0095 % | 6.2 → 6.1 | 18 → 15 |
-| giraffes_statue (4,096) | 1.620 → 1.408 % | 0.0122 → 0.0086 % | 7.0 → 6.7 | 16 → 17 |
-
-v2 has 13–29 % fewer pixels off by more than 4 levels on three scenes (beetle +2 %), but those are
-under 2 % of the frame, off by 4–8 levels; neither palette leaves isolated hot pixels (largest
-errors 11–18 levels in both).
-
-![v1 and v2 palettes against direct SH 1, hornedlizard k 16,384, home view](media/revival-hornedlizard-k16384-home.webp)
-
-![The same for beetle k 4,096 (v2 0.10 dB worse over the 10 poses; at this pose 46.32 → 46.30 dB)](media/revival-beetle-k4096-home.webp)
-
-The error maps of v1 and v2 look alike on all four scenes. The automatically chosen crops show
-v2 ahead by 1.5–2.0 dB in one window and behind by 0.5–3.2 dB in another, but two seeds of v1
-differ just as much (control, giraffes: +2.8 dB and −1.9 dB windows between seed 1 and seed 2):
-
-![Control: two v1 seeds, giraffes_statue k 4,096](media/revival-control-giraffes_statue-k4096-home.webp)
-
-**Why so little reaches the screen.** Mostly because the gain is small in dB to begin with: if the
-image error fell in proportion to the loss, 4.6–8.1 % lower loss would be +0.20 to +0.37 dB. Against
-that, hornedlizard gets all of it (+0.42), museum1 and giraffes about a third to a half (+0.09), and
-beetle none (−0.10); beetle is the one real departure. It is not that v2's gain lands on splats that
-do not show: weighted per splat by opacity × the area of its two largest axes (direct pack, splat
-order checked against the dump; `scripts/palette_weight_diag.py`), v2's loss ratio is 0.88 on
-beetle, 0.95 on hornedlizard and giraffes and 1.02 on museum1, and beetle has the largest weighted
-gain. One side effect was checked and is too small to matter: v2 keeps more extreme entries, so its
-packs' SH 1 quantization scale (`sh1_scale`, max-abs over used entries) is 7–17 % larger and the
-snorm8 step coarser for every splat, about 0.002 RMS per coefficient against the palette's 0.016,
-worth ~0.02 dB.
-
-**Recommendation (S40; the decision is the owner's).** Do not adopt. The rule of §3.2 was "the
-error tail or the error maps improve visibly". The tail of the SH 1 error does improve a lot
-(p99.9 −17 to −42 %), and the pixel tail a little (13–29 % fewer pixels off by > 4 levels on
-three of four scenes), but nothing improves visibly: the error maps look alike, the local
-differences in the crops are as large between two v1 seeds, and PSNR moves −0.10 to +0.42 dB
-(about 0.1 dB either way on three of four scenes; hornedlizard's +0.42 dB lies inside its own v1
-seeds' 0.5 dB spread). Adoption would need the GPU assignment shader to return d2, phone timing
-and an ADR-0017 amendment. The v2 trainer stays in palettebench for later palette studies. The
-finding that v1's revival is often worse than none applies to the shipping trainer but is
-measured in loss only (no image test of "off"), and hornedlizard shows revival is needed on SPZ
-lattices.
+**Decision (owner, 2026-12-03): not adopted.** No visible gain, and adoption would change the GPU
+assignment shader (it would have to return d2; phone timing), every new import's palette (ADR-0017
+amendment) and the cross-platform reproducibility of the trainer (v2's random axes). Recorded in
+ADR-0017 (S40 note). The v2 trainer stays in palettebench.
 
 ## 7. Negative results
 
@@ -841,7 +766,8 @@ lattices.
   −3.9 to −9.5 %, p99.9 error −17 to −42 % against v1 on six scenes at two sizes) that does not
   reach the screen: −0.10 to +0.42 dB at the home view (about 0.1 dB either way on three of four
   scenes), with error maps that differ no more than two seeds of v1 do. Even in full, the loss gain
-  would be worth only 0.2–0.4 dB. Recommended not to adopt (§6, Phase 13).
+  would be worth only 0.2–0.4 dB. Not adopted (owner, 2026-12-03; §6, Phase 13,
+  [emeans-v2-revival.md](emeans-v2-revival.md)).
 
 * **`dumpsys meminfo` as the palette's memory measure** (2026-11-23, S31): on the S25U `GL mtrack`
   read 170,976 KB for the palette, direct SH 1 and SH 0 packs of stump at 1 M, identical to the

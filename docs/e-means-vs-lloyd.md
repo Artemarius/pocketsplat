@@ -374,7 +374,8 @@ from [loopce/gaussiansplats](https://huggingface.co/datasets/loopce/gaussianspla
   long axis). Measured on these palettes (2026-12-03, [sh1-palette-research.md](sh1-palette-research.md)
   §3.2 and §6): v2 lowers the loss by 4–10 % against v1 and takes e-means-3 below Lloyd-25 on every
   scene, but moves the home-view image by only −0.10 to +0.42 dB, as the section above would
-  predict; recommended not to adopt, so the trainer stays v1. The paper's own headline numbers
+  predict. Not adopted (owner, 2026-12-03): the trainer stays v1
+  ([emeans-v2-revival.md](emeans-v2-revival.md)). The paper's own headline numbers
   (embedding datasets, 200–3,072 dimensions) are not reproduced here; only this palette task is.
 
 Figures: `python scripts/plot_emeans.py`, regenerated from the committed CSVs. Renders:
