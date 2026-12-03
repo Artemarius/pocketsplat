@@ -93,6 +93,14 @@ python scripts/probe_matrix.py --report-dir <dir> --exe build/render/Release/poc
     --workdir <scratch> --source "<where it ran>"
 ```
 
+Samsung Remote Test Lab, learned the hard way (2026-12-03): the lab's `rdb` bridge (an unsigned
+Node.js program from the lab's page) registers the phone with adb itself, so a second
+`adb connect` broke the link; `svc power` commands dropped it at once; and a session that
+expires drops it too. A foldable is handed out folded: the main display sleeps, the probe goes
+to the background and Android's app freezer stops it (thread in `__refrigerator`), so unfold the
+phone in the browser before starting. `scripts/probe_adb.py --no-logcat` runs the whole cycle;
+`--collect-only` picks up a probe that already ran.
+
 Lab timings are indicative only (unknown clocks, thermal state and background load); the matrix
 records correctness and image agreement, not speed.
 
@@ -104,11 +112,13 @@ if a lab's file pull fails.
 
 ## Results
 
-`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Eight GPUs
+`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Nine GPUs
 from six GPU vendors. Every sort check is exact (7 sizes per variant), the chiral
 correlation is −0.986 everywhere, and validation reported nothing on the desktop GPUs. The lab
 phones ran the debug APK of 296b213 under Firebase Test Lab's Game Loop on 2026-12-03, all on
-Android 16; each passed every check on its first run.
+Android 16; each passed every check on its first run. The Galaxy Z Flip7 ran the same APK on
+Samsung Remote Test Lab (Android 16), a second lab: its three Xclipse numbers equal Firebase's
+Xclipse 940 and 530 to the decibel.
 
 | GPU | Device | Subgroups (default, min-max, control) | Sort: renderer / mask / staged | Forced sizes | PSNR vs RTX, 32-bit keys: chiral / overlap / hornedlizard |
 |---|---|---|---|---|---|
@@ -117,6 +127,7 @@ Android 16; each passed every check on its first run.
 | Adreno 750 (driver 1784885457) | Galaxy S24 Ultra, own phone | 64, 64-128, yes | pass / pass / pass | 64, 128 pass | 83 / 56 / 51 |
 | Xclipse 940 (Samsung 24.0.545) | Galaxy S24, Exynos 2400 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Xclipse 530 (Samsung 24.0.545) | Galaxy A55, Exynos 1480 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
+| Xclipse 950 (Samsung 24.0.533) | Galaxy Z Flip7, Exynos 2500 (Samsung Remote Test Lab) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
