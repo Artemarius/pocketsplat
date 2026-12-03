@@ -887,8 +887,8 @@ second driver and give the S24U runs their shape.
 `xvendor-matrix.csv`; method, sources and figures in [`../cross-vendor.md`](../cross-vendor.md).
 The conformance probe (`splatrender::run_probe`: exact sort in up to five variants including forced
 subgroup sizes, subgroup layout, the chiral gate, renders compared with the RTX 3060 at the same
-pose) ran on 10 GPUs that support PocketSplat: RTX 3060, Intel UHD, Adreno 750, Mali-G715,
-Mali-G68, Xclipse 920 (two phones), 940, 530 and 950, and PowerVR DXT-48-1536. Every sort check was
+pose) ran on 10 GPUs that support PocketSplat: RTX 3060, Intel UHD, Adreno 750, Mali-G715 (Pixel 8
+and 8a), Mali-G68, Xclipse 920 (two phones), 940, 530 and 950, and PowerVR DXT-48-1536. Every sort check was
 exact; the probe images differ from the RTX's by at most 8 levels of 255, in two GPU-specific bands
 (51 dB and 46 dB on hornedlizard). Two phones (Mali-G52, and Mali-G68 with MediaTek's driver) offer
 only Vulkan 1.1 and were reported as unsupported. Correctness only: no timing from these runs is
