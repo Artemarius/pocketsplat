@@ -5,7 +5,9 @@ The gate A poses (`quality_ab.py`) orbit the whole scene from outside its framin
 scene at its home view instead (ADR-0014): close to the scene's fine detail. This script measures the
 packs that `palette_ab.py` left in --work at that view: the desktop host's home view for the portrait
 phone frame, swung about the up axis by each --swing angle, at each --pull (eye distance x pull). Every
-pack is rendered at the same poses as the direct SH 1 pack; PSNR per pose and min / mean per pack.
+pack is rendered at the same poses as the direct SH 1 pack; PSNR per pose and min / mean per pack, and
+the pixel tail: per pixel the largest channel difference in 8-bit levels, its share above 4 and 8
+levels and its 99.9th percentile (means over the poses), and its maximum over all poses.
 
 Packs are found by palette_ab.py's names: <scene>.direct.pspk and
 <scene>.k<K>.emeans.e<E>.s<seed>.pspk; with --tag T (one or more), <scene>.k<K>.<T>.s<seed>.pspk instead
@@ -134,18 +136,29 @@ def main():
                     pack = (args.work / f"{name}.pspk").resolve()
                     if not pack.exists():
                         sys.exit(f"missing pack {pack}")
-                    scores = []
+                    scores, off4, off8, p999, worst = [], [], [], [], 0
                     for _, pose in poses:
                         run(exe, pack, size, pose, shot)
-                        scores.append(psnr(read_ppm(shot), ref[len(scores)]))
+                        img, base = read_ppm(shot), ref[len(scores)]
+                        scores.append(psnr(img, base))
+                        diff = np.abs(img.astype(np.int16) - base.astype(np.int16)).max(axis=2)
+                        off4.append(float((diff > 4).mean()))
+                        off8.append(float((diff > 8).mean()))
+                        p999.append(float(np.quantile(diff, 0.999)))
+                        worst = max(worst, int(diff.max()))
                     rows.append({"build": build, "scene": scene, "k": k, **({"tag": tag} if tag else {}), "seed": seed,
                                  "epochs": args.epochs, "psnr_min_db": f"{min(scores):.2f}",
                                  "psnr_mean_db": f"{sum(scores) / len(scores):.2f}",
                                  "psnr_per_pose_db": " ".join(f"{s:.2f}" for s in scores),
+                                 "off4_pct": f"{100 * sum(off4) / len(off4):.4f}",
+                                 "off8_pct": f"{100 * sum(off8) / len(off8):.5f}",
+                                 "diff_p999_levels": f"{sum(p999) / len(p999):.2f}", "diff_max_levels": worst,
                                  "poses": " ".join(name for name, _ in poses), "resolution": f"{size[0]}x{size[1]}",
                                  "render_flags": " ".join(RENDER_FLAGS)})
                     print(f"{scene:>16} k {k:>6} {tag} s{seed}: min {min(scores):6.2f} mean "
-                          f"{sum(scores) / len(scores):6.2f} dB", flush=True)
+                          f"{sum(scores) / len(scores):6.2f} dB, >4 {100 * sum(off4) / len(off4):.3f} %, "
+                          f">8 {100 * sum(off8) / len(off8):.4f} %, p99.9 {sum(p999) / len(p999):.2f}, max {worst}",
+                          flush=True)
             with open(args.csv, "w", newline="") as f:  # after every scene: partial results survive
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]))
                 writer.writeheader()
