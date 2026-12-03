@@ -160,12 +160,19 @@ def vstack(parts, width, gap=10):
     return np.concatenate(out, 0)
 
 
+def ref_lines_print(args):
+    return args.reference_label.split("|")[0]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", required=True, type=Path)
     ap.add_argument("--name", required=True, help="output: <out-dir>/<prefix>-<name>.webp")
     ap.add_argument("--prefix", default="palette", help="output file name prefix")
-    ap.add_argument("--reference", required=True, type=Path, help="the direct SH 1 pack")
+    ap.add_argument("--reference", required=True, type=Path, help="the direct SH 1 pack (or any scene file)")
+    ap.add_argument("--reference-label", default="direct SH 1|reference, no palette",
+                    help="the reference panel's two caption lines, separated by |")
+    ap.add_argument("--raw-top", action="store_true", help="also show each variant's render above its error map")
     ap.add_argument("--variant", action="append", required=True, help="label=pack; the first two choose the crops")
     ap.add_argument("--title", default="", help="caption line above the figure")
     ap.add_argument("--home", action="store_true", help="camera from the app's home view")
@@ -217,7 +224,7 @@ def main():
     maps = [error_map(ref, img, args.vmax) for _, img in shots]
     scores = [psnr(img, ref) for _, img in shots]
     for (label, _), s in zip(shots, scores):
-        print(f"{args.name}: {label} {s:.2f} dB vs direct SH 1 ({where})")
+        print(f"{args.name}: {label} {s:.2f} dB vs {ref_lines_print(args)} ({where})")
     # Crops: where variant 0's error most exceeds variant 1's (variant 1 "helps"), and the reverse.
     e0, e1 = maps[0][1], maps[1][1]
     crops = [("helps", best_window(e0 - e1, ch, cw)), ("hurts", best_window(e1 - e0, ch, cw))]
@@ -227,10 +234,17 @@ def main():
     top_ref = ref.copy()
     for tag, (y, x) in crops:
         top_ref = outline(top_ref, y, x, ch, cw, box_colours[tag], t=max(3, ref.shape[1] // 250))
-    panels = [vstack([text_strip(["direct SH 1", "reference, no palette"], pw, 62), resize_nearest(top_ref, pw)], pw, 0)]
+    ref_lines = (args.reference_label.split("|") + [""])[:2]
+    panels = [vstack([text_strip(ref_lines, pw, 62), resize_nearest(top_ref, pw)], pw, 0)]
     for (label, _), (m, _), s in zip(shots, maps, scores):
         panels.append(vstack([text_strip([label, f"{s:.2f} dB at this view"], pw, 62), resize_nearest(m, pw)], pw, 0))
     top = hstack(panels)
+    if args.raw_top:
+        blank = np.empty_like(resize_nearest(top_ref, pw))
+        blank[:] = SURFACE
+        raws = [vstack([text_strip(["", ""], pw, 62), blank], pw, 0)]
+        raws += [vstack([text_strip([label, "rendered"], pw, 62), resize_nearest(img, pw)], pw, 0) for label, img in shots]
+        top = vstack([hstack(raws), top], top.shape[1], 6)
     width = top.shape[1]
 
     parts = []
