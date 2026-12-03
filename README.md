@@ -284,8 +284,10 @@ resolution as a thermal rung (no power saved), and copying draw records into sor
 * **SH palette**: a palette scene renders a few dB below direct SH 1 (41.8 dB at the worst pose of
   the hardest test scene; SH 0 is at 29.6–38.7 dB). Import with the palette off for the exact
   colours. Packs from earlier versions keep working without a re-import.
-* **Devices**: arm64, Android 13+, Vulkan 1.3. Measured on two Samsung phones with Adreno GPUs
-  only; Mali and Xclipse GPUs are untested.
+* **Devices**: arm64, Android 13+, Vulkan 1.3. Performance is measured on two Samsung phones with
+  Adreno GPUs only. Correctness (exact sort, image agreement) is checked on Mali, Xclipse and
+  PowerVR phones too ([cross-vendor matrix](docs/cross-vendor.md)); older Malis with 4- or
+  8-lane subgroups are untested.
 * **Mip-Splatting ("antialiased") scenes** render slightly softer than in viewers that apply their
   3D filter opacity term.
 * **Viewer, not editor**: there is no crop or brush editing UI.

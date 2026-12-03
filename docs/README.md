@@ -28,7 +28,7 @@ a new document.
 | `benchmarks/README.md` | Benchmark file index, CSV column schema, measurement protocol, **negative results log** | Contributors + public evidence |
 | `benchmarks/*.csv`, `benchmarks/*.md` | Curated measurements (device, build hash, scene, per-pass timings, thermal) and cleaning reports | Public evidence |
 | `figures/*-light.svg`, `figures/*-dark.svg` | README figures and `emeans-*` figures, regenerated from the committed CSVs by `scripts/plot_readme.py` and `scripts/plot_emeans.py` (never edited by hand) | Public evidence |
-| `media/*` | README media (turntables of open-licence scenes), made by `scripts/make_turntable.py`; palette comparisons (`palette-*`) by `scripts/make_palette_media.py`, palette error maps (`palette-size-*`) by `scripts/make_palette_error_media.py`; SH 3 against SH 1 error maps (`sh23-*-home`) by `scripts/make_sh23_media.py` and swing animations (`sh23-*-swing`) from `scripts/make_sh23_split.py`; phone screen recordings | Public |
+| `media/*` | README media (turntables of open-licence scenes), made by `scripts/make_turntable.py`; palette comparisons (`palette-*`) by `scripts/make_palette_media.py`, palette error maps (`palette-size-*`) by `scripts/make_palette_error_media.py`; SH 3 against SH 1 error maps (`sh23-*-home`) by `scripts/make_sh23_media.py`; cross-vendor error maps (`xvendor-*`) by `scripts/make_xvendor_media.py` and swing animations (`sh23-*-swing`) from `scripts/make_sh23_split.py`; phone screen recordings | Public |
 | `../data/README.md` + `../data/manifest.json` | Test-set sources and licenses; the data itself is never committed | Contributors |
 
 ## Update contract — when X happens, update Y

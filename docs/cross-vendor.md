@@ -82,7 +82,8 @@ adb install -r app-debug.apk
 adb shell am start -n com.pocketsplat.app/.ProbeActivity        # ~10 s; logcat tag PocketSplat
 adb pull /storage/emulated/0/Android/data/com.pocketsplat.app/files/probe/. <dir>
 
-# Firebase Test Lab (no shell): the Game Loop starts ProbeActivity
+# Firebase Test Lab (no shell): the Game Loop starts ProbeActivity. On Windows run it from
+# PowerShell: Git Bash rewrites /sdcard/... into a Windows path, and gcloud rejects it.
 gcloud firebase test android run --type game-loop --app app-debug.apk \
     --device model=<MODEL_ID>,version=<API> --timeout 5m \
     --directories-to-pull /sdcard/Android/data/com.pocketsplat.app/files/probe
@@ -103,14 +104,50 @@ if a lab's file pull fails.
 
 ## Results
 
-`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Every sort
-check is exact (7 sizes per variant), the chiral correlation is −0.986 everywhere, and validation
-reported nothing on the desktop GPUs.
+`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Eight GPUs
+from six GPU vendors. Every sort check is exact (7 sizes per variant), the chiral
+correlation is −0.986 everywhere, and validation reported nothing on the desktop GPUs. The lab
+phones ran the debug APK of 296b213 under Firebase Test Lab's Game Loop on 2026-12-03, all on
+Android 16; each passed every check on its first run.
 
-| GPU | Where | Subgroups (default, min-max, control) | Sort: renderer / mask / staged | Forced sizes | PSNR vs RTX, 32-bit keys: chiral / overlap / hornedlizard |
+| GPU | Device | Subgroups (default, min-max, control) | Sort: renderer / mask / staged | Forced sizes | PSNR vs RTX, 32-bit keys: chiral / overlap / hornedlizard |
 |---|---|---|---|---|---|
 | RTX 3060 Laptop (NVIDIA 610.47) | desktop | 32, 32-32, yes | pass / pass / pass | 32 pass | 99 / 99 / 91 (run-to-run) |
 | Intel UHD (Intel driver) | desktop | 32, 8-32, yes | pass / pass / pass | 16, 32 pass | 83 / 56 / 51 |
-| Adreno 750 (S24U, Android 17) | own phone | 64, 64-128, yes | pass / pass / pass | 64, 128 pass | 83 / 56 / 51 |
+| Adreno 750 (driver 1784885457) | Galaxy S24 Ultra, own phone | 64, 64-128, yes | pass / pass / pass | 64, 128 pass | 83 / 56 / 51 |
+| Xclipse 940 (Samsung 24.0.545) | Galaxy S24, Exynos 2400 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
+| Xclipse 530 (Samsung 24.0.545) | Galaxy A55, Exynos 1480 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
+| Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
+| Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
+| PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
 
-Mali, Xclipse and PowerVR rows come from the labs.
+What the rows show:
+
+* **The sort is exact on every subgroup layout it met:** fixed 16 (Mali), fixed 32 (NVIDIA),
+  64 within 32–64 (Xclipse), 64 within 64–128 (Adreno), 32 within 8–32 (Intel) and 128 within
+  4–128 (PowerVR). On PowerVR and Intel, whose smallest size is below the sort's 16-lane floor,
+  the renderer requires 16 lanes for the downsweep through subgroup size control: the path
+  written for Intel, now confirmed on a phone GPU. Every device mapped invocations to subgroups
+  linearly, which the ballot ranking's stability relies on.
+* **Two numerical families.** Intel, Adreno and both Xclipses render within 0.4 levels of the RTX
+  on average (51 dB on hornedlizard). Both Malis and PowerVR are at 0.9 levels (46 dB), with a
+  wider error spread: about 20 % of channel values off by 2 or more levels, against about 4 % for
+  the first family. No pixel on any GPU is off by more than 8 levels of 255, and the error maps
+  have no structure: no misplaced, missing or reordered splats, only an even grain. The first
+  family agrees with itself to 92–105 dB (the two Xclipses) and the two Malis to 78–83 dB, while
+  the families differ by 47 dB from each other. That pattern points to arithmetic precision in
+  the fragment or blend path (Mali and PowerVR rounding differently from the others), not to
+  anything in our code; the cause is not confirmed.
+* **16-bit keys cost the same everywhere:** 59.9–60.1 dB against the same GPU's 32-bit image on
+  hornedlizard, on all eight GPUs.
+
+![Error maps of hornedlizard on five phone GPUs against the RTX 3060](media/xvendor-hornedlizard-errmap.webp)
+
+*hornedlizard at its home view (540×975, 32-bit keys): the RTX 3060's image, then each phone GPU's
+max channel error per pixel against it, on a fixed 0–8 scale (made by
+`scripts/make_xvendor_media.py`).*
+
+Not covered: older Mali generations (Bifrost, whose 4- or 8-lane subgroups the sort refuses
+unless the driver offers size control), Adreno 6xx, and any device without Vulkan 1.3. A Bifrost
+or a 1.2-only phone would show up as a refused or no-context row, which is the probe's intended
+behaviour, not a crash.
