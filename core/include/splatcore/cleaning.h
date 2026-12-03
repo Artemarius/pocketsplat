@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "splatcore/splat_cloud.h"
 
@@ -65,9 +66,31 @@ CleanOpStats remove_floaters_sor(SplatCloud& cloud, int k_neighbors = 16, float 
 // the cloud is already at or below the target.
 CleanOpStats truncate_sh(SplatCloud& cloud, int target_degree);
 
-// Op 6: keep the top max_splats by importance(); ties are broken by original order. No-op if the
-// cloud is already within budget.
-CleanOpStats prune_budget(SplatCloud& cloud, std::size_t max_splats = 1000000);
+// Budget ranking (op 6, docs/cleaning.md; ADR-0020 proposed). The world rule ranks by
+// importance() alone, an area in world units: in a 360-degree capture the largest splats are the far
+// background, so a budget cut of a 4-6 M outdoor scene keeps the trees and loses the subject. The
+// core rule divides it by max(d, r)^2, where d is the distance from the scene's robust centre (the
+// per-axis median position) and r the core_quantile-quantile of d: inside that core the order is the
+// world rule's, outside it a splat counts by about how large it looks from the core.
+// core_quantile >= kBudgetWorldRule is the world rule (r = the largest d makes the divisor constant).
+inline constexpr float kBudgetWorldRule = 1.0f;
+// The rule every default below uses: the import (ImportOptions), the partial open (subset_pack),
+// splatconv. ADR-0020 (proposed) would make it the core rule at 0.05; until the owner accepts it, the
+// world rule.
+inline constexpr float kBudgetDefaultRule = kBudgetWorldRule;
+
+// The max_count splats to keep, by the rule above: keep[i] != 0 for exactly min(n, max_count)
+// splats (all of them when n <= max_count). `positions` holds 3n floats, `importance` n values.
+// Ties at the threshold are filled in index order. Shared by prune_budget and subset_pack, so the
+// import and the partial open (ADR-0018) choose alike. Falls back to the world rule when the core
+// radius is not positive (more than core_quantile of the splats at the centre itself).
+std::vector<char> select_budget(const float* positions, const std::vector<float>& importance,
+                                std::size_t max_count, float core_quantile);
+
+// Op 6: keep the top max_splats by select_budget (importance() ranked by `core_quantile`); the
+// survivors keep their relative order. No-op if the cloud is already within budget.
+CleanOpStats prune_budget(SplatCloud& cloud, std::size_t max_splats = 1000000,
+                          float core_quantile = kBudgetDefaultRule);
 
 // Op 7: reorder splats by 30-bit Morton code of the position quantized inside `scene` (positions
 // outside it clamp to the box). Deterministic; removes nothing.

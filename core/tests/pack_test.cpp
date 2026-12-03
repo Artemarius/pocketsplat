@@ -192,7 +192,7 @@ TEST(PackSubset, KeepsTheMostImportantInPackOrderAndRebuildsChunks) {
     }
     const GpuPack pack = build_pack(cloud).value();
     std::vector<std::uint32_t> kept;
-    const GpuPack sub = subset_pack(pack, 334, &kept);
+    const GpuPack sub = subset_pack(pack, 334, &kept, kBudgetWorldRule);
     ASSERT_EQ(sub.header.count, 334u);
     ASSERT_EQ(kept.size(), 334u);
     for (std::size_t k = 0; k < kept.size(); ++k) {
@@ -212,6 +212,39 @@ TEST(PackSubset, KeepsTheMostImportantInPackOrderAndRebuildsChunks) {
     const GpuPack same = subset_pack(pack, 5000, &kept);
     EXPECT_EQ(same.header.count, 1000u);
     EXPECT_EQ(kept.size(), 1000u);
+}
+
+TEST(Pack, SubsetPackCoreRuleChoosesAsPruneBudget) {
+    // ADR-0018 partial open and the import's budget cut rank alike (select_budget): a small subject
+    // near the centre against large splats far out; the core rule keeps the subject. Scales are exact
+    // in half precision, so the pack's importances equal the cloud's up to the 8-bit alpha factor.
+    const std::size_t n = 1200;
+    SplatCloud cloud = make_cloud(n, 0);
+    for (std::size_t i = 0; i < n; ++i) {
+        const bool far = i % 4 == 0;
+        const float a = 0.37f * static_cast<float>(i);
+        const float rad = far ? 80.0f : 0.002f * static_cast<float>(i % 97);
+        cloud.positions[3 * i] = rad * std::cos(a);
+        cloud.positions[3 * i + 1] = 0.001f * static_cast<float>(i % 13);
+        cloud.positions[3 * i + 2] = rad * std::sin(a);
+        for (std::size_t c = 0; c < 3; ++c) cloud.log_scales[3 * i + c] = far ? -1.0f : -4.0f;
+    }
+    const GpuPack pack = build_pack(cloud).value();
+    for (const float q : {kBudgetWorldRule, 0.05f}) {
+        std::vector<float> imp(n);
+        for (std::size_t i = 0; i < n; ++i) imp[i] = importance(cloud, i);
+        const std::vector<char> want = select_budget(cloud.positions.data(), imp, 500, q);
+        std::vector<std::uint32_t> kept;
+        const GpuPack sub = subset_pack(pack, 500, &kept, q);
+        ASSERT_EQ(kept.size(), 500u);
+        std::size_t far = 0;
+        for (std::size_t k = 0; k < kept.size(); ++k) {
+            EXPECT_EQ(want[kept[k]], 1) << "q " << q << " index " << kept[k];
+            if (k > 0) EXPECT_GT(kept[k], kept[k - 1]);
+            far += kept[k] % 4 == 0;
+        }
+        EXPECT_EQ(far, q < kBudgetWorldRule ? 0u : 300u) << q;
+    }
 }
 
 // ---- Pack v3: SH1 palette (docs/sh1-palette-research.md §2.1) ----
@@ -369,7 +402,7 @@ TEST(PackPalette, SubsetKeepsThePaletteWholeAndTheIndices) {
     const Sh1Palette palette = make_palette(n, false);
     const GpuPack pack = build_pack(cloud, &palette).value();
     std::vector<std::uint32_t> kept;
-    const GpuPack sub = subset_pack(pack, 334, &kept);
+    const GpuPack sub = subset_pack(pack, 334, &kept, kBudgetWorldRule);
     ASSERT_EQ(sub.header.count, 334u);
     EXPECT_EQ(sub.header.palette_count(), 3u);
     EXPECT_EQ(sub.sh1, pack.sh1);

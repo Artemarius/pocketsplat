@@ -289,7 +289,8 @@ Result<PackHeader> parse_pack_header(const std::vector<std::uint8_t>& bytes) {
     return R::success(header);
 }
 
-GpuPack subset_pack(const GpuPack& pack, std::size_t max_count, std::vector<std::uint32_t>* kept) {
+GpuPack subset_pack(const GpuPack& pack, std::size_t max_count, std::vector<std::uint32_t>* kept,
+                    float core_quantile) {
     const std::size_t n = pack.header.count;
     const auto log_scale = [&](std::size_t i, int axis) {
         const std::uint32_t w = pack.scale_rot[3 * i + (axis == 2 ? 1u : 0u)];
@@ -310,18 +311,9 @@ GpuPack subset_pack(const GpuPack& pack, std::size_t max_count, std::vector<std:
                     sz = std::exp(log_scale(i, 2));
         imp[i] = alpha * (sx * sy + sy * sz + sz * sx);
     }
-    std::vector<float> sorted = imp;
-    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(max_count - 1),
-                     sorted.end(), std::greater<float>());
-    const float threshold = sorted[max_count - 1];
-    std::vector<char> keep(n, 0);
-    std::size_t count = 0;
-    for (std::size_t i = 0; i < n && count < max_count; ++i) {  // strictly above first
-        if (imp[i] > threshold) keep[i] = 1, ++count;
-    }
-    for (std::size_t i = 0; i < n && count < max_count; ++i) {  // fill ties in pack order
-        if (keep[i] == 0 && imp[i] == threshold) keep[i] = 1, ++count;
-    }
+    const std::vector<char> keep = select_budget(pack.positions.data(), imp, max_count, core_quantile);
+    imp = {};
+    const std::size_t count = std::min(n, max_count);
     index.reserve(count);
     for (std::size_t i = 0; i < n; ++i) {
         if (keep[i] != 0) index.push_back(static_cast<std::uint32_t>(i));

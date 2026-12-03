@@ -234,8 +234,9 @@ struct Options {
     int sor_k = 16;
     float sor_m = 2.0f;
     std::size_t budget = 1000000;
-    std::optional<std::uint64_t> refuse_above;  // import: override ImportOptions::refuse_above
-    bool deep_clean = false;                    // import: SOR floater removal, as the app's option
+    float budget_core = splatcore::kBudgetDefaultRule;  // select_budget core quantile
+    std::optional<std::uint64_t> refuse_above;          // import: override ImportOptions::refuse_above
+    bool deep_clean = false;                            // import: SOR floater removal, as the app's option
     bool no_sor = false;
     bool no_needle_clamp = false;
     bool no_morton = false;
@@ -390,6 +391,10 @@ bool parse_options(int argc, char** argv, int start, Options& options) {
             auto v = value("--budget");
             if (!v) return false;
             options.budget = static_cast<std::size_t>(std::stoull(*v));
+        } else if (arg == "--budget-core") {
+            auto v = value("--budget-core");
+            if (!v) return false;
+            options.budget_core = std::stof(*v);
         } else if (arg == "--refuse-above") {
             auto v = value("--refuse-above");
             if (!v) return false;
@@ -600,7 +605,7 @@ int cmd_clean(const Options& options) {
         run([&] { return splatcore::remove_floaters_sor(cloud, options.sor_k, options.sor_m); });
     }
     run([&] { return splatcore::truncate_sh(cloud, options.sh.value_or(1)); });
-    run([&] { return splatcore::prune_budget(cloud, options.budget); });
+    run([&] { return splatcore::prune_budget(cloud, options.budget, options.budget_core); });
     if (!options.no_morton) {
         run([&] { return splatcore::reorder_morton(cloud, splatcore::robust_aabb(cloud)); });
     }
@@ -649,6 +654,7 @@ int cmd_import(const Options& options) {
     splatcore::ImportOptions import;
     import.sh_target = options.sh.value_or(1);
     import.max_splats = options.budget;
+    import.budget_core_quantile = options.budget_core;
     import.sh1_palette = options.sh1_palette;
     import.deep_clean = options.deep_clean;
     if (options.refuse_above) import.refuse_above = *options.refuse_above;

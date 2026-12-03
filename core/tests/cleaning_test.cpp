@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace splatcore {
 namespace {
@@ -143,7 +145,7 @@ TEST(Cleaning, PruneBudgetKeepsMostImportant) {
         cloud.log_scales[3 * 1 + c] = -1.0f;
         cloud.log_scales[3 * 3 + c] = -1.0f;
     }
-    const CleanOpStats stats = prune_budget(cloud, 2);
+    const CleanOpStats stats = prune_budget(cloud, 2, kBudgetWorldRule);
     EXPECT_EQ(stats.removed, 3u);
     ASSERT_EQ(cloud.count, 2u);
     EXPECT_FLOAT_EQ(cloud.positions[0], 0.01f);  // former splat 1, order preserved
@@ -155,6 +157,70 @@ TEST(Cleaning, PruneBudgetNoOpWithinBudget) {
     const CleanOpStats stats = prune_budget(cloud, 10);
     EXPECT_EQ(stats.removed, 0u);
     EXPECT_EQ(cloud.count, 5u);
+}
+
+// A small subject at the origin (200 splats within 0.5, tiny) and a ring of 100 large background
+// splats at distance 100: the shape of a 360-degree outdoor capture (ADR-0020).
+SplatCloud make_subject_and_background() {
+    SplatCloud cloud = make_cloud(300);
+    for (std::size_t i = 0; i < 300; ++i) {
+        const float a = 0.37f * static_cast<float>(i);
+        const float rad = i < 200 ? 0.5f * static_cast<float>(i % 10) / 10.0f : 100.0f;
+        cloud.positions[3 * i] = rad * std::cos(a);
+        cloud.positions[3 * i + 1] = i < 200 ? 0.01f * static_cast<float>(i % 7) : 0.0f;
+        cloud.positions[3 * i + 2] = rad * std::sin(a);
+        for (int c = 0; c < 3; ++c) cloud.log_scales[3 * i + c] = i < 200 ? -5.0f : -1.0f;
+    }
+    return cloud;
+}
+
+TEST(Cleaning, PruneBudgetWorldRuleKeepsTheBackground) {
+    SplatCloud cloud = make_subject_and_background();
+    const CleanOpStats stats = prune_budget(cloud, 150, kBudgetWorldRule);
+    EXPECT_EQ(stats.params, "max_splats=150");
+    ASSERT_EQ(cloud.count, 150u);
+    std::size_t far = 0;
+    for (std::size_t i = 0; i < cloud.count; ++i)
+        far += std::abs(cloud.positions[3 * i]) > 50.0f || std::abs(cloud.positions[3 * i + 2]) > 50.0f;
+    EXPECT_EQ(far, 100u);  // every background splat, only 50 of the subject
+}
+
+TEST(Cleaning, PruneBudgetCoreRuleKeepsTheSubject) {
+    SplatCloud cloud = make_subject_and_background();
+    const CleanOpStats stats = prune_budget(cloud, 200, 0.05f);
+    EXPECT_EQ(stats.params, "max_splats=200 rule=core q=0.05");
+    ASSERT_EQ(cloud.count, 200u);
+    for (std::size_t i = 0; i < cloud.count; ++i) {
+        EXPECT_LE(std::hypot(cloud.positions[3 * i], cloud.positions[3 * i + 2]), 0.5f);
+        EXPECT_FLOAT_EQ(cloud.log_scales[3 * i], -5.0f);
+    }
+}
+
+TEST(Cleaning, SelectBudgetCoreRuleOrdersLikeTheWorldRuleAtOneDistance) {
+    // Every splat exactly 1 from the median centre (0, 0, 0): the core term is the same for all,
+    // so any quantile keeps what the world rule keeps.
+    const std::size_t n = 60;
+    std::vector<float> pos(3 * n, 0.0f), imp(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        pos[3 * i + (i % 6) / 2] = (i % 2 == 0) ? 1.0f : -1.0f;
+        imp[i] = static_cast<float>((i * 37) % 61);
+    }
+    const std::vector<char> world = select_budget(pos.data(), imp, 20, kBudgetWorldRule);
+    EXPECT_EQ(std::count(world.begin(), world.end(), 1), 20);
+    for (const float q : {0.0f, 0.05f, 0.5f, 0.99f})
+        EXPECT_EQ(select_budget(pos.data(), imp, 20, q), world) << q;
+}
+
+TEST(Cleaning, SelectBudgetEdgeCases) {
+    const std::size_t n = 10;
+    std::vector<float> pos(3 * n, 2.0f), imp(n);  // all at one point: core radius 0
+    for (std::size_t i = 0; i < n; ++i) imp[i] = static_cast<float>(i % 4);  // ties: 3 at i = 3, 7
+    const std::vector<char> world = select_budget(pos.data(), imp, 3, kBudgetWorldRule);
+    EXPECT_EQ(world, (std::vector<char>{0, 0, 1, 1, 0, 0, 0, 1, 0, 0}));  // 3, 7, then the first 2
+    EXPECT_EQ(select_budget(pos.data(), imp, 3, 0.05f), world);  // r = 0 falls back to the world rule
+    EXPECT_EQ(select_budget(pos.data(), imp, 0, 0.05f), std::vector<char>(n, 0));
+    EXPECT_EQ(select_budget(pos.data(), imp, n, 0.05f), std::vector<char>(n, 1));
+    EXPECT_EQ(select_budget(pos.data(), imp, 99, 0.05f), std::vector<char>(n, 1));
 }
 
 TEST(Cleaning, ReorderMortonKeepsFieldsTogetherAndIsDeterministic) {

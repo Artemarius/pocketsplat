@@ -61,6 +61,9 @@ struct ImportOptions {
     int sh_target = 1;                 // truncate SH above this degree (0 or 1)
     bool deep_clean = false;           // run SOR floater removal (seconds to minutes at 1M+)
     std::size_t max_splats = 1000000;  // prune_budget bound; 0 disables the budget prune
+    // prune_budget ranking (select_budget): kBudgetWorldRule = importance alone; below 1 = the core rule
+    // with this quantile as the core radius. Default: kBudgetDefaultRule.
+    float budget_core_quantile = kBudgetDefaultRule;
     // Hard guard on the probed input count, checked before anything is allocated. Hosts with a
     // memory figure pass import_limit_for_memory() instead of the fixed default (the app does).
     std::uint64_t refuse_above = 8000000;

@@ -249,6 +249,25 @@ TEST(SceneImportTest, BudgetPrune) {
     EXPECT_EQ(report.value().count, 16u);
 }
 
+TEST(SceneImportTest, BudgetRuleReachesThePrune) {
+    const fs::path src = temp_file("budget-core.ply");
+    const fs::path dst = temp_file("budget-core.pspk");
+    write_bytes(src, ply_bytes(64, 0));
+    ImportOptions options;
+    options.max_splats = 16;
+    options.budget_core_quantile = 0.05f;
+    Result<ImportReport> report = import_scene(src, dst, options);
+    fs::remove(src);
+    fs::remove(dst);
+    ASSERT_TRUE(report.ok()) << report.error();
+    EXPECT_EQ(report.value().count, 16u);
+    bool found = false;
+    for (const CleanOpStats& op : report.value().ops) {
+        if (op.op == "prune_budget") found = op.params == "max_splats=16 rule=core q=0.05";
+    }
+    EXPECT_TRUE(found);
+}
+
 TEST(SceneImportTest, DeepCleanRunsSor) {
     const fs::path src = temp_file("deep.ply");
     const fs::path dst = temp_file("deep.pspk");

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "splatcore/cleaning.h"
 #include "splatcore/palette.h"
 #include "splatcore/result.h"
 #include "splatcore/splat_cloud.h"
@@ -73,13 +74,15 @@ Result<PackHeader> parse_pack_header(const std::vector<std::uint8_t>& bytes);
 Result<GpuPack> parse_pack(const std::vector<std::uint8_t>& bytes);
 
 // The `max_count` most important splats of `pack` - the same choice as prune_budget: importance
-// = alpha x (sx sy + sy sz + sz sx), ties filled in pack order - kept in pack order, so chunks
-// stay spatially compact; the chunk cull bounds and the AABB are rebuilt as build_pack does. For
+// = alpha x (sx sy + sy sz + sz sx) from the quantized fields, ranked by select_budget with
+// `core_quantile` (kBudgetWorldRule = importance alone), ties filled in pack order - kept in pack order, so
+// chunks stay spatially compact; the chunk cull bounds and the AABB are rebuilt as build_pack does. For
 // opening a scene larger than the GPU's memory budget holds (SplatRenderer::max_splats, ADR-0018). `kept`, if
 // given, receives each kept splat's index in `pack`, to select the same entries of per-splat
 // sidecars. A palette is kept whole (indices stay valid). A pack within the limit is returned
 // unchanged (kept = 0..count-1).
-GpuPack subset_pack(const GpuPack& pack, std::size_t max_count, std::vector<std::uint32_t>* kept = nullptr);
+GpuPack subset_pack(const GpuPack& pack, std::size_t max_count, std::vector<std::uint32_t>* kept = nullptr,
+                    float core_quantile = kBudgetDefaultRule);
 
 // GPU segments (ADR-0018). A storage buffer is bound whole and capped by the device's
 // maxStorageBufferRange (Adreno 750: 128 MB), so the renderer splits every per-splat array into

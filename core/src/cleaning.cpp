@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <limits>
 #include <thread>
@@ -359,33 +360,84 @@ CleanOpStats truncate_sh(SplatCloud& cloud, int target_degree) {
     return stats;
 }
 
-CleanOpStats prune_budget(SplatCloud& cloud, std::size_t max_splats) {
-    CleanOpStats stats{"prune_budget", cloud.count, 0, "max_splats=" + std::to_string(max_splats)};
+std::vector<char> select_budget(const float* positions, const std::vector<float>& importance,
+                                std::size_t max_count, float core_quantile) {
+    const std::size_t n = importance.size();
+    if (n <= max_count) return std::vector<char>(n, 1);
+    if (max_count == 0) return std::vector<char>(n, 0);
+
+    // priority starts as the world rule and is divided in place by the core term, if any.
+    std::vector<float> priority = importance;
+    if (core_quantile < kBudgetWorldRule) {
+        // Robust centre: the lower median of each axis (an order statistic, no interpolation).
+        std::vector<float> scratch(n);
+        double centre[3];
+        const std::size_t mid = (n - 1) / 2;
+        for (std::size_t c = 0; c < 3; ++c) {
+            for (std::size_t i = 0; i < n; ++i) scratch[i] = positions[3 * i + c];
+            std::nth_element(scratch.begin(), scratch.begin() + static_cast<std::ptrdiff_t>(mid),
+                             scratch.end());
+            centre[c] = scratch[mid];
+        }
+        std::vector<float> dist(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            double d2 = 0.0;
+            for (std::size_t c = 0; c < 3; ++c) {
+                const double t = static_cast<double>(positions[3 * i + c]) - centre[c];
+                d2 += t * t;
+            }
+            dist[i] = static_cast<float>(std::sqrt(d2));
+        }
+        const double q = std::max(0.0, static_cast<double>(core_quantile));
+        const auto k = static_cast<std::size_t>(q * static_cast<double>(n - 1));
+        scratch = dist;
+        std::nth_element(scratch.begin(), scratch.begin() + static_cast<std::ptrdiff_t>(k), scratch.end());
+        const double r = scratch[k];
+        if (r > 0.0 && std::isfinite(r)) {
+            for (std::size_t i = 0; i < n; ++i) {
+                const double d = std::max(static_cast<double>(dist[i]), r);
+                priority[i] = static_cast<float>(static_cast<double>(importance[i]) / (d * d));
+            }
+        }
+    }
+
+    std::vector<float> sorted = priority;
+    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(max_count - 1),
+                     sorted.end(), std::greater<float>());
+    const float threshold = sorted[max_count - 1];
+    std::vector<char> keep(n, 0);
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < n && kept < max_count; ++i) {  // strictly above first
+        if (priority[i] > threshold) {
+            keep[i] = 1;
+            ++kept;
+        }
+    }
+    for (std::size_t i = 0; i < n && kept < max_count; ++i) {  // fill ties in index order
+        if (keep[i] == 0 && priority[i] == threshold) {
+            keep[i] = 1;
+            ++kept;
+        }
+    }
+    return keep;
+}
+
+CleanOpStats prune_budget(SplatCloud& cloud, std::size_t max_splats, float core_quantile) {
+    std::string params = "max_splats=" + std::to_string(max_splats);
+    if (core_quantile < kBudgetWorldRule) {
+        char q[32];
+        std::snprintf(q, sizeof(q), "%g", static_cast<double>(core_quantile));
+        params += std::string(" rule=core q=") + q;
+    }
+    CleanOpStats stats{"prune_budget", cloud.count, 0, params};
     if (cloud.count <= max_splats) {
         stats.params += " (within budget)";
         return stats;
     }
     std::vector<float> imp(cloud.count);
     for (std::size_t i = 0; i < cloud.count; ++i) imp[i] = importance(cloud, i);
-    std::vector<float> sorted = imp;
-    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(max_splats - 1),
-                     sorted.end(), std::greater<float>());
-    const float threshold = sorted[max_splats - 1];
-
-    std::vector<char> keep(cloud.count, 0);
-    std::size_t kept = 0;
-    for (std::size_t i = 0; i < cloud.count && kept < max_splats; ++i) {  // strictly-above first
-        if (imp[i] > threshold) {
-            keep[i] = 1;
-            ++kept;
-        }
-    }
-    for (std::size_t i = 0; i < cloud.count && kept < max_splats; ++i) {  // fill ties in file order
-        if (!keep[i] && imp[i] == threshold) {
-            keep[i] = 1;
-            ++kept;
-        }
-    }
+    std::vector<char> keep = select_budget(cloud.positions.data(), imp, max_splats, core_quantile);
+    imp = {};
     stats.removed = compact(cloud, keep);
     return stats;
 }

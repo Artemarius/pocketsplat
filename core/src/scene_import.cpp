@@ -168,7 +168,8 @@ Result<ImportReport> import_scene(const fs::path& src, const fs::path& dst, cons
     } else {
         report.ops.push_back(truncate_sh(cloud, options.sh_target));
     }
-    if (options.max_splats > 0) report.ops.push_back(prune_budget(cloud, options.max_splats));
+    if (options.max_splats > 0)
+        report.ops.push_back(prune_budget(cloud, options.max_splats, options.budget_core_quantile));
     if (cloud.count == 0) return R::failure("no splats survived cleaning");
 
     if (!step(ImportStage::kPack)) return cancelled();
