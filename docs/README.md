@@ -30,7 +30,7 @@ a new document.
 | `benchmarks/README.md` | Benchmark file index, CSV column schema, measurement protocol, **negative results log** | Contributors + public evidence |
 | `benchmarks/*.csv`, `benchmarks/*.md` | Curated measurements (device, build hash, scene, per-pass timings, thermal) and cleaning reports | Public evidence |
 | `figures/*-light.svg`, `figures/*-dark.svg` | README figures and `emeans-*` figures, regenerated from the committed CSVs by `scripts/plot_readme.py` and `scripts/plot_emeans.py` (never edited by hand) | Public evidence |
-| `media/*` | README media (turntables of open-licence scenes), made by `scripts/make_turntable.py`; palette comparisons (`palette-*`) by `scripts/make_palette_media.py`, palette error maps (`palette-size-*`) by `scripts/make_palette_error_media.py`; SH 3 against SH 1 error maps (`sh23-*-home`) by `scripts/make_sh23_media.py`; cross-vendor error maps (`xvendor-*`) by `scripts/make_xvendor_media.py` and swing animations (`sh23-*-swing`) from `scripts/make_sh23_split.py`; phone screen recordings | Public |
+| `media/*` | README media (turntables of open-licence scenes), made by `scripts/make_turntable.py`; palette comparisons (`palette-*`) by `scripts/make_palette_media.py`, palette error maps (`palette-size-*`) and budget-cut error maps (`budget-*`, ADR-0020) by `scripts/make_palette_error_media.py`; SH 3 against SH 1 error maps (`sh23-*-home`) by `scripts/make_sh23_media.py`; cross-vendor error maps (`xvendor-*`) by `scripts/make_xvendor_media.py` and swing animations (`sh23-*-swing`) from `scripts/make_sh23_split.py`; phone screen recordings | Public |
 | `../data/README.md` + `../data/manifest.json` | Test-set sources and licenses; the data itself is never committed | Contributors |
 
 ## Update contract — when X happens, update Y
@@ -55,7 +55,7 @@ a new document.
   once they exist as committed CSVs under `benchmarks/`.
 * **One topic, one home**: formats live in `formats.md`, not scattered in code comments; the code
   comment points at the doc section, not the other way round.
-* **ADR numbering** is monotonic (`ADR-0019` is next); status is `proposed` (design written and
+* **ADR numbering** is monotonic (`ADR-0021` is next); status is `proposed` (design written and
   measured, not yet implemented or reviewed — may still change), `accepted`, or `superseded by
   ADR-NNNN`. Small reversible choices don't need an ADR — anything that would surprise a
   contributor six months later does.

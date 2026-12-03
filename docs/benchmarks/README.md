@@ -178,6 +178,13 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   start view (`docs/cleaning.md` "Checks of the defaults", `scripts/opacity_prune_ab.py`): per scene,
   arm (α 0 / 0.005 / 0.01 / 0.02, 1 M budget at α 0 and 0.02) and render settings (exact / phone):
   splat counts, PSNR against α 0 per pose, the pixel tail and the mean visible keys per pose.
+- `budget-rules-<hash>-<date>.csv` — which splats a budget cut keeps (ADR-0020, `scripts/budget_ab.py`):
+  per scene and rule (`world` = importance alone, `core<q>` = importance / max(d, r_q)²) the cut's
+  PSNR against the uncut cleaned scene at the start view (10 poses), far views (2×/4×/8×, 9 poses)
+  and the cut's own start view (10 poses), how far that own start view moved, and the visible splats
+  at the uncut and the own start view. `budget-rules-4877986-*` is the numpy prototype on six scenes;
+  `budget-rules-90e9acb-*` the C++ rule on 13 (`cpp_vs_numpy_differ`: kept splats the two choose
+  differently). Desktop RTX 3060, 864×1872, exact render.
 - `quality-<device>-<hash>-<w>x<h>.csv` — image-quality A/B of renderer variants from
   `scripts/quality_ab.py` (desktop host, offscreen at the phone's pixel count): PSNR against the
   exact reference at six fixed poses, share of pixels that moved > 2 LSB, and the visible-splat

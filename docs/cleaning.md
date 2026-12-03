@@ -15,7 +15,7 @@ count, bytes before/after, parameters), so a run produces an auditable report.
 | 3b | `clamp_needle_scales` | Clamp the largest axis to `max(g · diag, r · s_mid)` where `s_mid` is the second-largest axis; removes nothing | g = 0.01, r = 6 | Reconstruction-noise needles (one axis far longer than the other two, aspect up to 10⁴:1 in real captures) render as rays crossing silhouettes in every faithful viewer (S10 streak investigation, `docs/benchmarks/README.md`). The aspect term spares disks/walls, whose second axis is comparable; the length floor spares ordinary fur-scale needles |
 | 4 | `remove_floaters_sor` | Statistical outlier removal on centers: mean distance to *k* nearest neighbours `d_i`; remove if `d_i > μ + m·σ` | k = 16, m = 2.0 | Point-cloud SOR (PCL-style) works well because floaters are spatially isolated. Optionally weight by opacity so dense low-α clusters near cameras are also caught |
 | 5 | `truncate_sh` | Keep bands ≤ target degree; drop the rest | target = 1 (or 0) | DC is the mean color already; truncation is what every mobile pipeline does, quality loss is small (published distillation results lose < 0.2 dB PSNR at degree 1) |
-| 6 | `prune_budget` | Keep the top-*N* splats by importance `I = α · (s_x s_y + s_y s_z + s_z s_x)` (opacity × mean projected area proxy) | N = 1 000 000 | Deterministic way to hit the mobile budget; also produces the per-splat importance used by the adaptive controller on device (threshold instead of hard cut) |
+| 6 | `prune_budget` | Keep the top-*N* splats by importance `I = α · (s_x s_y + s_y s_z + s_z s_x)` (opacity × mean projected area proxy), ranked by `select_budget`: the world rule ranks by `I` alone; the core rule (ADR-0020, proposed) by `I / max(d, r)²`, `d` = distance from the per-axis median position, `r` = the q-quantile of `d` | N = 1 000 000; world rule (core rule q = 0.05 proposed) | Deterministic way to hit the mobile budget; the partial open of an oversized pack (ADR-0018) makes the same choice. `I` itself is also the per-chunk `importance_max` (op 7) |
 | 7 | `reorder_morton` | Sort by 30-bit Morton code of position quantized within the scene AABB; compute 256-splat chunk AABBs and `importance_max` | always | Spatial locality for chunk culling and cache behaviour; deterministic layout |
 
 Scene AABB for thresholds is computed **after** ops 1–3 (robust to a few far-away outliers: use the
@@ -81,6 +81,15 @@ count or 4 M. Earlier image checks of 1 M imports (`palette-size-home-1m-*.csv`)
 1 M pack's own start view, the background trees, so the loss did not show there. Not changed here: a better importance (for instance area relative
 to the distance from the capture's centre, or screen area from the capture cameras) is a
 follow-up, and changing it needs an ADR.
+
+**Follow-up (S42, 2026-12-03): ADR-0020, proposed.** The budget cut can rank by importance relative to
+the scene's core, `I / max(d, r)²` (`d` = distance from the per-axis median position, `r` = its 5 %
+quantile), shared by the import and the partial open (`splatcore::select_budget`). On 13 scenes
+at 1 M it lifts the start view by 6–11 dB wherever the capture has a subject (stump 16.7 → 24.4 dB)
+and keeps the cut scene's own start view on it. Walk-through interiors are about neutral, and far
+views of the background lose fine detail. The default stays today's rule until the owner accepts
+the ADR (`kBudgetDefaultRule`); `splatconv clean|import --budget-core Q` selects either rule.
+Data: `benchmarks/budget-rules-90e9acb-2026-12-03.csv`.
 
 ## On-device (Phase 4)
 
