@@ -172,7 +172,8 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   per scene, path (swing / dolly) and frame: PSNR 16 vs 32 and both run-to-run repeats, and the flicker
   (frame-to-frame change of the 16-vs-32 difference: share of pixels > 8 levels, p99.9, max) for the
   16-bit run, a second 16-bit run and the 32-bit floor, plus the share of pixels that motion changes.
-  Desktop RTX 3060, 864×1872, both arms at min_contribution 0.1.
+  Desktop RTX 3060, 864×1872, both arms at min_contribution 0.1. `key-popping-slow-<hash>-<date>.csv`:
+  the same columns for a ±1° swing (beetle, museum1), the slowest drag.
 - `opacity-prune-<hash>-<date>.csv` — the import's opacity prune (α < 0.02) and the 1 M budget at the
   start view (`docs/cleaning.md` "Checks of the defaults", `scripts/opacity_prune_ab.py`): per scene,
   arm (α 0 / 0.005 / 0.01 / 0.02, 1 M budget at α 0 and 0.02) and render settings (exact / phone):

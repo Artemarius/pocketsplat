@@ -142,8 +142,10 @@ the 32-bit sequence does not have (`benchmarks/key-popping-cc2980f-2026-12-03.cs
 * **Not masked at low speed.** Where the camera moves slowest (the swing's turning points, the dolly's
   ends), the flicker falls by only 14–45 % against the fastest frames, while the change that motion
   causes anyway falls to 0.3–11 % of pixels. A ±1° swing (about 3°/s) still shows
-  ~750 flickering pixels per frame on beetle and ~140 on museum1.
-* **Tied to the path.** Two 16-bit runs flicker at the same pixels 68 % of the time (beetle). The log
+  ~750 flickering pixels per frame on beetle and ~140 on museum1
+  (`benchmarks/key-popping-slow-cc2980f-2026-12-03.csv`).
+* **Tied to the path.** Two 16-bit runs flicker at the same pixels 68 % of the time (beetle swing; a
+  one-off analysis of the kept frames, not a column of the CSV). The log
   depth quantization is monotone, so every 16-bit error is a tie; the overlap shows where ties fall
   along the path, while how they resolve follows the compaction's slot order, which is driver-specific.
   These are RTX numbers: the Adreno resolves ties in its own order.
@@ -152,5 +154,9 @@ the 32-bit sequence does not have (`benchmarks/key-popping-cc2980f-2026-12-03.cs
 
 Clips of the worst crops (16-bit left, 32-bit right, 60 fps and quarter speed) were made for an owner
 look; they are not committed. The default stays 16-bit until that look and a by-eye check on the S24U.
-If the popping is judged visible, the cheaper fix is a deterministic tie order (the sort is stable, so an
-order-preserving compaction in the preprocess would fix the order within ties), not 32-bit keys (8.3 instead of 4.4 ns per key on the 750).
+If the popping is judged visible, there are two candidates, neither tested: 32-bit keys (8.3 instead
+of 4.4 ns per key on the 750), or a fixed order within ties (the sort is stable, so an order-preserving
+compaction in the preprocess would fix it). The second stops reshuffling inside a tie that persists,
+but a pair can still swap as it enters or leaves a tie while the depth range moves, and the data above
+do not separate the two; an order-preserving compaction over millions of splats also adds scan passes
+whose cost needs an S24U timing.

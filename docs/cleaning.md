@@ -42,8 +42,8 @@ distance (10 poses), 864×1872. Each variant is rendered twice, with exact 32-bi
 with the phone's settings (16-bit keys, contribution cull 0.1). The phone-settings rows carry a floor:
 the reference against itself, run to run. Data: `benchmarks/opacity-prune-cc2980f-2026-12-03.csv`.
 
-**1. The opacity prune (op 2, α < 0.02) is not visible.** Nothing pruned would be needed for the
-picture: worst pose 42.6 dB (bicycle), 47.7–54.6 dB elsewhere. Fewer than 0.07 % of pixels move by
+**1. The opacity prune (op 2, α < 0.02): no difference we could see.** The splats it removes barely
+change the picture: worst pose 42.6 dB (bicycle), 47.7–54.6 dB elsewhere. Fewer than 0.07 % of pixels move by
 more than 8 of 255 levels, and the 99.9th percentile moves 4.7–7.5 levels. Where it is largest
 (bicycle, close to the frame), the error is a broad shift of 3–8 levels in a dark region behind the
 bike, where many faint splats together had added a little light; side by side, the crops look the
