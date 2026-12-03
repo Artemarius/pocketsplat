@@ -129,6 +129,7 @@ Xclipse 940 and 530 to the decibel.
 | Xclipse 530 (Samsung 24.0.545) | Galaxy A55, Exynos 1480 | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Xclipse 950 (Samsung 24.0.533) | Galaxy Z Flip7, Exynos 2500 (Samsung Remote Test Lab) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 84 / 56 / 51 |
 | Xclipse 920 (Samsung 24.3.9) | Galaxy S22, Exynos 2200 (Samsung Remote Test Lab, Android 15) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 77 / 51 / 46 |
+| Xclipse 920 (Samsung 24.0.545) | Galaxy S22, Exynos 2200 (owner's phone, Android 16) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 77 / 51 / 46 |
 | Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
@@ -143,17 +144,17 @@ What the rows show:
   the renderer requires 16 lanes for the downsweep through subgroup size control: the path
   written for Intel, now confirmed on a phone GPU. Every device mapped invocations to subgroups
   linearly, which the ballot ranking's stability relies on.
-* **Two numerical families, split by driver rather than vendor.** Intel, Adreno and the
-  Xclipse 940, 530 and 950 (Samsung driver 24.0.5xx) render within 0.4 levels of the RTX on
-  average (51 dB on hornedlizard). Both Malis, PowerVR and the Xclipse 920 (Samsung driver
-  24.3.9) are at 0.9 levels (46 dB), with a wider error spread: about 20 % of channel values off
+* **Two numerical families, split by GPU rather than vendor.** Intel, Adreno and the Xclipse
+  940, 530 and 950 render within 0.4 levels of the RTX on average (51 dB on hornedlizard). Both
+  Malis, PowerVR and the Xclipse 920 are at 0.9 levels (46 dB), with a wider error spread: about 20 % of channel values off
   by 2 or more levels, against about 4 % for the first family. No pixel on any GPU is off by more
   than 8 levels of 255, and the error maps have no structure: no misplaced, missing or reordered
-  splats, only an even grain. The first family agrees with itself to 92–105 dB (the Xclipses on
-  24.0.5xx); the Xclipse 920 is closer to the Pixel 8's Mali (59 dB) than to those Xclipses
-  (47 dB). One GPU architecture family falling on both sides with different driver versions
-  points to the drivers' arithmetic in the fragment or blend path (for example reduced-precision
-  blending), not to the hardware and not to our code; the cause is not confirmed.
+  splats, only an even grain. The first family agrees with itself to 92–105 dB (the newer
+  Xclipses); the Xclipse 920 is closer to the Pixel 8's Mali (59 dB) than to those Xclipses
+  (47 dB). The split is not the driver version: two Galaxy S22s, on Samsung driver 24.3.9
+  (Android 15) and on 24.0.545 (Android 16, the version the Xclipse 940 and 530 ran), give the
+  same 46.24 dB. It stays with the GPU, so it is the GPU's arithmetic in the fragment or blend
+  path (for example reduced-precision blending), not our code; the exact cause is not confirmed.
 * **16-bit keys cost the same everywhere:** 59.9–60.3 dB against the same GPU's 32-bit image on
   hornedlizard, on every GPU that runs.
 
