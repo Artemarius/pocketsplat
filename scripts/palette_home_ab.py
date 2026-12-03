@@ -8,7 +8,8 @@ phone frame, swung about the up axis by each --swing angle, at each --pull (eye 
 pack is rendered at the same poses as the direct SH 1 pack; PSNR per pose and min / mean per pack.
 
 Packs are found by palette_ab.py's names: <scene>.direct.pspk and
-<scene>.k<K>.emeans.e<E>.s<seed>.pspk.
+<scene>.k<K>.emeans.e<E>.s<seed>.pspk; with --tag T (one or more), <scene>.k<K>.<T>.s<seed>.pspk instead
+(Phase 13: the revival arms, e.g. --tag v1 v2), and the CSV's tag column names the arm.
 
 Usage:
   python scripts/palette_home_ab.py --exe build/desktop/Release/pocketsplat-desktop.exe \\
@@ -111,6 +112,7 @@ def main():
     ap.add_argument("--pull", type=float, nargs="+", default=[1.0, 0.6], help="eye distance x this")
     ap.add_argument("--width", type=int, default=864)
     ap.add_argument("--height", type=int, default=1872)
+    ap.add_argument("--tag", nargs="+", default=[], help="pack name <scene>.k<K>.<tag>.s<seed>.pspk instead")
     ap.add_argument("--csv", required=True)
     args = ap.parse_args()
     exe = args.exe.resolve()
@@ -127,22 +129,22 @@ def main():
             for _, pose in poses:
                 run(exe, direct, size, pose, shot)
                 ref.append(read_ppm(shot))
-            for k in args.k:
-                for seed in args.seed:
-                    pack = (args.work / f"{scene}.k{k}.emeans.e{args.epochs}.s{seed}.pspk").resolve()
+            for k, tag, seed in [(k, t, s) for k in args.k for t in (args.tag or [""]) for s in args.seed]:
+                    name = f"{scene}.k{k}.{tag}.s{seed}" if tag else f"{scene}.k{k}.emeans.e{args.epochs}.s{seed}"
+                    pack = (args.work / f"{name}.pspk").resolve()
                     if not pack.exists():
                         sys.exit(f"missing pack {pack}")
                     scores = []
                     for _, pose in poses:
                         run(exe, pack, size, pose, shot)
                         scores.append(psnr(read_ppm(shot), ref[len(scores)]))
-                    rows.append({"build": build, "scene": scene, "k": k, "seed": seed,
+                    rows.append({"build": build, "scene": scene, "k": k, **({"tag": tag} if tag else {}), "seed": seed,
                                  "epochs": args.epochs, "psnr_min_db": f"{min(scores):.2f}",
                                  "psnr_mean_db": f"{sum(scores) / len(scores):.2f}",
                                  "psnr_per_pose_db": " ".join(f"{s:.2f}" for s in scores),
                                  "poses": " ".join(name for name, _ in poses), "resolution": f"{size[0]}x{size[1]}",
                                  "render_flags": " ".join(RENDER_FLAGS)})
-                    print(f"{scene:>16} k {k:>6} s{seed}: min {min(scores):6.2f} mean "
+                    print(f"{scene:>16} k {k:>6} {tag} s{seed}: min {min(scores):6.2f} mean "
                           f"{sum(scores) / len(scores):6.2f} dB", flush=True)
             with open(args.csv, "w", newline="") as f:  # after every scene: partial results survive
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]))
