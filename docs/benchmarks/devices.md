@@ -45,6 +45,36 @@ The development laptop exposes two Vulkan devices; `pocketsplat-desktop --list-g
   build exactly the pipelines they built before. `sortbench --gpu intel --validation` passes every
   size from 100 K to 4 M keys at 32 and 16 bits.
 
+### Cross-vendor probe devices (2026-12-02/03, Phase 12)
+
+As reported by `splatrender::describe_device` in each device's conformance report
+([`../cross-vendor.md`](../cross-vendor.md), `xvendor-matrix.csv`). Lab phones: Firebase Test Lab (FTL)
+and Samsung Remote Test Lab (RTL). Subgroups: default, min–max; "ctl" = subgroup size control for
+compute. The subgroup probe found full, linear subgroups on every device (layout = lanes × subgroups
+of a 256-wide workgroup). Every device in this table reports 32 KB of compute shared memory except
+the RTX (48 KB).
+
+| GPU | Device (where, Android) | Vulkan | Driver | Subgroups | Layout | maxStorageBufferRange | Timestamp period |
+|---|---|---|---|---|---|---|---|
+| RTX 3060 Laptop | desktop | 1.4.341 | NVIDIA 610.47 | 32, 32–32, ctl | 32 × 8 | 4 GB | 1 ns |
+| Intel UHD | desktop | 1.3.212 | Intel | 32, 8–32, ctl | 32 × 8 | 1 GB | 52.083 ns |
+| Adreno 750 | Galaxy S24 Ultra (own, 17) | 1.3.128 | Qualcomm bb11e2f361 | 64, 64–128, ctl | 64 × 4 | 128 MB | 52.083 ns |
+| Mali-G715 | Pixel 8 (FTL, 16) | 1.4.305 | r54p1 | 16, 16–16, ctl | 16 × 16 | 2 GB | 40.69 ns |
+| Mali-G68 | Galaxy A35, Exynos 1380 (FTL, 16) | 1.3.219 | r38p1 | 16, 16–16, ctl | 16 × 16 | 256 MB | 38.462 ns |
+| Xclipse 940 | Galaxy S24 SM-S921N, Exynos 2400 (FTL, 16) | 1.3.279 | Samsung 24.0.545 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
+| Xclipse 530 | Galaxy A55, Exynos 1480 (FTL, 16) | 1.3.279 | Samsung 24.0.545 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
+| Xclipse 950 | Galaxy Z Flip7, Exynos 2500 (RTL, 16) | 1.3.279 | Samsung 24.0.533 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
+| Xclipse 920 | Galaxy S22 SM-S901B, Exynos 2200 (RTL, 15) | 1.3.279 | Samsung 24.3.9 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
+| Xclipse 920 | Galaxy S22 SM-S901B (owner's, 16) | 1.3.279 | Samsung 24.0.545 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
+| PowerVR DXT-48-1536 | Pixel 10 Pro, Tensor G5 (FTL, 16) | 1.3.288 | PowerVR 24.3@6660496 | 128, 4–128, ctl | 128 × 2 | 128 MB | 512 ns |
+| Mali-G52 MC2 | Galaxy A06, Helio G85 (RTL, 14) | 1.1.177 | — | — | — | — | — |
+| Mali-G68 MC4 | Galaxy A34, Dimensity 1080 (RTL, 14) | 1.1.177 | — | — | — | — | — |
+
+Two limits matter for the renderer. The PowerVR's 128 MB `maxStorageBufferRange` equals the
+Adreno 750's, so the same segment size applies (ADR-0018); and its 512 ns timestamp period is ten
+times coarser than Adreno's, still fine for millisecond passes. The two Vulkan 1.1 phones cannot
+create a PocketSplat device at all.
+
 ## Consequences for the sort/renderer design
 
 * Subgroup 64 (not 32) with `subgroupExclusiveAdd` available — the reduce-then-scan sort can use

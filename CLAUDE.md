@@ -149,6 +149,11 @@ Environment facts learned the hard way:
   budget alone on a phone; the Android host caps it by MemAvailable (ADR-0018). The 830 also ran
   dispatches past its `maxComputeWorkGroupCount` (65,535) without error. Don't rely on that:
   other drivers may drop the excess silently.
+* Cloud device labs (Phase 12, `docs/cross-vendor.md`): run `gcloud firebase test ...` from
+  PowerShell (`gcloud.cmd`); Git Bash rewrites `/sdcard/...` arguments, and `MSYS_NO_PATHCONV=1`
+  breaks gcloud's own launcher. On Samsung Remote Test Lab never `adb connect` the bridge's port
+  again and never send `svc power` (both dropped the link), and unfold a foldable before a run:
+  folded, the main display sleeps and Android's app freezer stops the probe.
 * SuperSplat's default camera (85° FOV, full-bbox distance) is ~35–45 % cheaper per frame than our
   bench pose: cost comparisons against it use `bench_web.py --pose ours`.
 

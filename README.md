@@ -286,8 +286,9 @@ resolution as a thermal rung (no power saved), and copying draw records into sor
   colours. Packs from earlier versions keep working without a re-import.
 * **Devices**: arm64, Android 13+, Vulkan 1.3. Performance is measured on two Samsung phones with
   Adreno GPUs only. Correctness (exact sort, image agreement) is checked on Mali, Xclipse and
-  PowerVR phones too ([cross-vendor matrix](docs/cross-vendor.md)); older Malis with 4- or
-  8-lane subgroups are untested.
+  PowerVR phones too ([cross-vendor matrix](docs/cross-vendor.md)). Whether a phone has Vulkan 1.3
+  depends on its driver, not only its GPU: a Galaxy A34's Mali-G68 offers only 1.1 and cannot run
+  PocketSplat, while the same GPU in a Galaxy A35 can.
 * **Mip-Splatting ("antialiased") scenes** render slightly softer than in viewers that apply their
   3D filter opacity term.
 * **Viewer, not editor**: there is no crop or brush editing UI.

@@ -34,16 +34,17 @@ The packs themselves are not bit-identical across platforms, and can't be withou
 pack builder. `build_pack` computes alpha (sigmoid) and the chunk cull bounds (3·exp of the largest
 log-scale) with `std::exp`, and SPZ decoding computes opacity logits with `log`. C libraries round
 these differently in the last bit. The probe therefore reports one hash per pack array, and the
-matrix names the arrays that differ from the reference. On the S24U every array the GPU reads
+matrix names the arrays that differ from the reference. On every phone, every array the GPU reads
 matched the desktop's except the overlap cloud's chunk cull bounds, which differ by float ulps and
-can only change which 256-splat chunk is culled at the frustum's edge. Only the header's hash of
-the decoded source differed for hornedlizard.
+can only change which 256-splat chunk is culled at the frustum's edge. For hornedlizard only the
+header's hash of the decoded source differed.
 
 The images are compared off the device. `scripts/probe_matrix.py` reads a report, renders the
 reference on this machine at exactly the poses the device reported (`pocketsplat-probe --pose`),
 computes PSNR for each image and appends one row to `benchmarks/xvendor-matrix.csv`. Taking the
 pose from the report means a home view estimated slightly differently on another CPU can't skew
-the comparison. (So far the S24U computed the desktop's pose to every printed digit.) Poses are
+the comparison. (In practice all eleven runs that rendered, on x86 and four phone chip families,
+computed the same home-view pose to all nine printed digits.) Poses are
 written with 9 significant digits, which round-trips a float exactly. The first version wrote 6,
 and the slightly different reference view cost the RTX's comparison with itself 24 dB on
 hornedlizard (66 instead of 90), which looked like run-to-run noise until a same-pose comparison
@@ -55,18 +56,19 @@ against the host's `--home-view` screenshot.
 
 ## How to read the PSNR
 
-There is no pass threshold for cross-GPU images yet, and one won't be set from three devices.
-Two numbers frame the matrix:
+There is no pass threshold for cross-GPU images. Setting one would be a decision for an ADR
+(CLAUDE.md §9); the rows below give the band it would be set from. Two numbers frame the matrix:
 
 * **Run-to-run noise on one GPU.** With 32-bit keys the RTX against a fresh run of itself scores
   99 dB on the chiral and overlap images and 90–91 dB on hornedlizard. With 16-bit keys it drops
   to ~62 dB on hornedlizard and ~70 dB on the overlap cloud. Many splats then share a key, they
   keep their order of appending in the preprocess (an atomic counter, not deterministic), and ties
   blend in a different order each run.
-* **Different hardware, same code.** Intel UHD and the Adreno 750 both land at 83 / 56 / 51 dB
-  (chiral / overlap / hornedlizard, 32-bit keys) against the RTX: floating-point and rasterization
-  differences between GPUs. That is below the 16-bit key cost on any one GPU (~60 dB on
-  hornedlizard).
+* **Different hardware, same code.** Every phone and the Intel iGPU land in one of two bands
+  against the RTX (chiral / overlap / hornedlizard, 32-bit keys): 83–84 / 56 / 51 dB or
+  77 / 51 / 46 dB (Results). These are floating-point and rasterization differences between GPUs,
+  larger than the 16-bit key cost on any one GPU (~60 dB on hornedlizard) and far from anything
+  visible: no pixel is off by more than 8 levels of 255.
 
 A GPU well below that band (for example a sort that passes the exact checks but renders a wrong
 blend order) would stand out against these rows.
@@ -112,13 +114,23 @@ if a lab's file pull fails.
 
 ## Results
 
-`benchmarks/xvendor-matrix.csv`, one row per run; the reference GPU is the RTX 3060. Ten GPUs
-that run PocketSplat, from six GPU vendors, plus two phones whose drivers offer only Vulkan 1.1. Every sort check is exact (7 sizes per variant), the chiral
-correlation is −0.986 everywhere, and validation reported nothing on the desktop GPUs. The lab
-phones ran the debug APK of 296b213 under Firebase Test Lab's Game Loop on 2026-12-03, all on
-Android 16; each passed every check on its first run. The Galaxy Z Flip7 ran the same APK on
-Samsung Remote Test Lab (Android 16), a second lab: its three Xclipse numbers equal Firebase's
-Xclipse 940 and 530 to the decibel.
+`benchmarks/xvendor-matrix.csv`, one row per run, 2026-12-02/03; the reference GPU is the
+RTX 3060. Ten GPUs that run PocketSplat, from six GPU vendors, plus two phones whose drivers offer
+only Vulkan 1.1. On the ten, every sort check is exact (7 sizes per variant), the chiral
+correlation is −0.986, and validation reported nothing on the desktop GPUs.
+
+Where the rows came from:
+
+* **Firebase Test Lab** (Game Loop, Android 16, debug APK of 296b213): Pixel 8, Galaxy A35,
+  Galaxy S24 (Exynos), Galaxy A55, Pixel 10 Pro. Five runs, the free daily quota; each passed
+  every check on its first run.
+* **Samsung Remote Test Lab** (adb through the lab's bridge): Galaxy Z Flip7 (296b213, Android 16),
+  Galaxy S22 Exynos (Android 15), Galaxy A06 and Galaxy A34 (Android 14), the last three with the
+  APK of 1cf5fdc, which only adds keeping the screen on. The Flip7's first two sessions produced
+  no result (a folded phone froze the probe; a session expired); the third passed. Its three
+  numbers equal Firebase's Xclipse 940 and 530 to the decibel: a second lab, the same result.
+* **Own phones** over adb: the Galaxy S24 Ultra (debuggable release of 8edb263, Android 17) and
+  the owner's Galaxy S22 Exynos (1cf5fdc, Android 16).
 
 | GPU | Device | Subgroups (default, min-max, control) | Sort: renderer / mask / staged | Forced sizes | PSNR vs RTX, 32-bit keys: chiral / overlap / hornedlizard |
 |---|---|---|---|---|---|
@@ -144,21 +156,22 @@ What the rows show:
   the renderer requires 16 lanes for the downsweep through subgroup size control: the path
   written for Intel, now confirmed on a phone GPU. Every device mapped invocations to subgroups
   linearly, which the ballot ranking's stability relies on.
-* **Two numerical families, split by GPU rather than vendor.** Intel, Adreno and the Xclipse
-  940, 530 and 950 render within 0.4 levels of the RTX on average (51 dB on hornedlizard). Both
-  Malis, PowerVR and the Xclipse 920 are at 0.9 levels (46 dB), with a wider error spread: about 20 % of channel values off
-  by 2 or more levels, against about 4 % for the first family. No pixel on any GPU is off by more
-  than 8 levels of 255, and the error maps have no structure: no misplaced, missing or reordered
-  splats, only an even grain. The first family agrees with itself to 92–105 dB (the newer
-  Xclipses); the Xclipse 920 is closer to the Pixel 8's Mali (59 dB) than to those Xclipses
-  (47 dB). The split is not the driver version: two Galaxy S22s, on Samsung driver 24.3.9
-  (Android 15) and on 24.0.545 (Android 16, the version the Xclipse 940 and 530 ran), give the
-  same 46.24 dB. It stays with the GPU, so it is the GPU's arithmetic in the fragment or blend
-  path (for example reduced-precision blending), not our code; the exact cause is not confirmed.
-* **16-bit keys cost the same everywhere:** 59.9–60.3 dB against the same GPU's 32-bit image on
+* **Two numerical families, split by GPU rather than vendor.** Intel, Adreno and the Xclipse 940,
+  530 and 950 render within 0.4 levels of the RTX on average (51 dB on hornedlizard). Both Malis,
+  PowerVR and the Xclipse 920 are at 0.9 levels (46 dB), with a wider error spread: about 20 % of
+  channel values off by 2 or more levels, against about 4 % for the first family. No pixel on any
+  GPU is off by more than 8 levels of 255, and the error maps have no structure: no misplaced,
+  missing or reordered splats, only an even grain. The Xclipse 940 and 530 agree with each other to
+  92–105 dB; the Xclipse 920, the first Xclipse generation, is closer to the Pixel 8's Mali (59 dB)
+  than to those Xclipses (47 dB). The split is not the driver version: two Galaxy S22s, on Samsung
+  driver 24.3.9 (Android 15) and on 24.0.545 (Android 16, the version the Xclipse 940 and 530 ran),
+  give the same 46.24 dB. It stays with the GPU, so it is the GPU's arithmetic in the fragment or
+  blend path (for example reduced-precision blending), not our code; the exact cause is not
+  confirmed.
+* **16-bit keys cost the same everywhere:** 59.8–60.3 dB against the same GPU's 32-bit image on
   hornedlizard, on every GPU that runs.
 
-![Error maps of hornedlizard on five phone GPUs against the RTX 3060](media/xvendor-hornedlizard-errmap.webp)
+![Error maps of hornedlizard on six phone GPUs against the RTX 3060: an even grain of 0.4 levels on Adreno 750 and Xclipse 940, 0.9 levels on Xclipse 920, both Malis and PowerVR](media/xvendor-hornedlizard-errmap.webp)
 
 *hornedlizard at its home view (540×975, 32-bit keys): the RTX 3060's image, then each phone GPU's
 max channel error per pixel against it, on a fixed 0–8 scale (made by

@@ -293,7 +293,9 @@ ns/key, unsorted, medians of 15 runs, the same binary on all three GPUs. Phones 
 * **Decision: no per-GPU sort variant.** In the app the best variant per GPU is worth 0.1–0.5 ms
   per frame (≤ 2 % fps) on heavy scenes. That is below run-to-run noise and not worth a device
   table. Ballot ranking with the direct scatter stays the default everywhere; both alternatives
-  stay opt-in for sortbench A/B tests and for GPUs not measured yet (Mali, Xclipse).
+  stay opt-in for sortbench A/B tests. All three are exact on every GPU of the cross-vendor
+  matrix (Mali, Xclipse, PowerVR, Intel; [cross-vendor.md](cross-vendor.md)); only Adreno and the
+  RTX are timed.
 
 **The 830's timestamp misattribution (open since S10) is the driver's `ALL_COMMANDS` stamp.**
 `sortbench --profile --stamp-stage` measured the same 1 M-key sorts with different intermediate
@@ -331,8 +333,9 @@ summary (values wrong / zero / indices missing) told misplacement apart from los
 **`sortbench --subgroup-probe`** reports the subgroup layout of a 256-wide workgroup and checks the
 mapping the ballot ranking's stability relies on: local index = subgroup id × size + invocation id,
 which Vulkan does not guarantee. Adreno 750 and 830 report 64 lanes × 4 subgroups, the RTX 3060
-32 × 8. All three are full and linear, and their builtins agree with what ballots see. Run it
-first on any new GPU (Mali, Xclipse).
+32 × 8. All three are full and linear, and their builtins agree with what ballots see. The
+conformance probe runs the same check on every device it meets: Mali 16 × 16, Xclipse 64 × 4,
+PowerVR 128 × 2 and Intel 32 × 8 are full and linear too ([cross-vendor.md](cross-vendor.md)).
 
 **Variable subgroup sizes (2026-11-01).** The downsweep keeps one count row per subgroup of the
 256-wide workgroup, so it needs at least 16 lanes (16 rows; 28 is the shared-memory ceiling). The
