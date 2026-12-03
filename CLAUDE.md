@@ -38,7 +38,7 @@ Android app (NDK). **Training is not part of this repo.**
 | Dev machine | Windows 10 Pro, RTX 3060 Laptop (GA106, sm_86, 6 GB), CUDA 12.8 (unused here), MSVC 2022, CMake ≥ 3.24, Vulkan SDK ≥ 1.3 |
 | WSL2 Ubuntu 24.04 | Available for `splatcore`/`splatconv` builds and tests only — **no usable Vulkan in WSL2**, the renderer is built natively on Windows |
 | Test device 1 | Samsung Galaxy S24 Ultra — Snapdragon 8 Gen 3, Adreno 750, Vulkan 1.3, 12 GB RAM, 3120×1440 |
-| Test device 2 (later) | Samsung Galaxy S25 Ultra — Snapdragon 8 Elite, Adreno 830 |
+| Former test device 2 | Samsung Galaxy S25 Ultra — Snapdragon 8 Elite, Adreno 830. Used 2026-10-28 to 2026-12-03, **no longer available**: its recorded results stay valid, plan no new S25U runs |
 | Android | Android Studio (latest stable), NDK LTS, minSdk 33, Kotlin + Jetpack Compose UI, C++ core via JNI |
 | Shaders | GLSL 4.60 (`#version 460`) compiled to SPIR-V **at build time** with `glslangValidator`; SPIR-V embedded in the binary. No runtime shader compilation. |
 
