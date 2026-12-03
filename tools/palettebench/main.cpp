@@ -78,6 +78,8 @@ void usage() {
         "  --batch-law LIST      auto,knee,knee8 (default auto: knee / 8 up to d = 16, knee above)\n"
         "  --write-snapped FILE  one run only: write the input .sh3 with the bands' columns\n"
         "                        replaced by their palette entries (same order)\n"
+        "  --write-palette FILE  one run only, band 1: the palette entries as a .sh1 file\n"
+        "                        (splatconv pack --palette-entries)\n"
         "  --check-production    bands 1 only: also train with splatcore and require identical\n"
         "                        palettes and labels (exit 1 otherwise)\n"
         "  --revival LIST        v1,v2,off (default v1 = splatcore's): e-means dead-cluster revival\n"
@@ -507,6 +509,7 @@ struct NdOptions {
     bool check_production = false;
     std::string csv_path, label;
     std::string write_snapped;  // one run only: the input with the bands' columns snapped to the palette
+    std::string write_palette;  // one run only, band 1: the palette entries as a PSH1 file
 };
 
 // The d-generic runs over a .sh3 file, or a .sh1 file (band 1 only): every band list x k x law x
@@ -549,10 +552,11 @@ int run_nd(const std::string& input, const NdOptions& o) {
     const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
     const unsigned threads = o.threads != 0 ? static_cast<unsigned>(o.threads) : hw;
     int status = 0;
-    if (!o.write_snapped.empty() && o.bands.size() * o.ks.size() * o.laws.size() * o.trainers.size() *
-                                            o.revivals.size() * o.epochs.size() * o.seeds.size() !=
-                                        1) {
-        std::fprintf(stderr, "palettebench: --write-snapped takes exactly one run\n");
+    if ((!o.write_snapped.empty() || !o.write_palette.empty()) &&
+        o.bands.size() * o.ks.size() * o.laws.size() * o.trainers.size() * o.revivals.size() *
+                o.epochs.size() * o.seeds.size() !=
+            1) {
+        std::fprintf(stderr, "palettebench: --write-snapped and --write-palette take exactly one run\n");
         return 1;
     }
     for (const std::string& bands : o.bands) {
@@ -631,6 +635,14 @@ int run_nd(const std::string& input, const NdOptions& o) {
                                               st.err_p99, st.err_p999, st.err_max, st.nn_p01, st.nn_p10,
                                               st.nn_median, st.near_dup_10, st.near_dup_25, st.exact_dup);
                                 emit(row);
+                                if (!o.write_palette.empty()) {
+                                    if (dims != splatcore::kSh1Dims ||
+                                        !write_sh1(o.write_palette, p.centroids)) {
+                                        std::fprintf(stderr, "palettebench: cannot write %s (band 1 only)\n",
+                                                     o.write_palette.c_str());
+                                        return 1;
+                                    }
+                                }
                                 if (!o.write_snapped.empty()) {
                                     std::vector<float> snapped = sh3;
                                     for (std::size_t i = 0; i < count; ++i) {
@@ -700,6 +712,8 @@ int main(int argc, char** argv) {
             write_path = value;
         } else if (arg == "--write-snapped") {
             nd.write_snapped = value;
+        } else if (arg == "--write-palette") {
+            nd.write_palette = value;
         } else if (arg == "--write-sh3") {
             write_sh3_path = value;
         } else if (arg == "--bands") {

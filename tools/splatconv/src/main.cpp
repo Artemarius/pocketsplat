@@ -116,6 +116,10 @@ void print_usage() {
                  "      --palette-seed S    initialisation seed (default 1)\n"
                  "      --palette-threads N  training threads (default 0 = all; the palette depends\n"
                  "                       on N only through summation order)\n"
+                 "      --palette-entries FILE  use the entries in FILE (a PSH1 file of K vectors, as\n"
+                 "                       palettebench --write-palette writes) instead of training:\n"
+                 "                       every splat takes its nearest entry, as at import (research\n"
+                 "                       palettes; with or without --palette-snap)\n"
                  "\n"
                  "  splatconv pack --dump-header <file.pspk>\n"
                  "      Print the 64-byte pack header as JSON.\n"
@@ -242,6 +246,7 @@ struct Options {
     std::uint64_t palette_seed = 1;
     std::uint32_t palette_threads = 0;  // 0 = all hardware threads
     bool palette_snap = false;          // write the snapped cloud as a direct SH 1 pack
+    std::string palette_entries;        // pack: entries from a PSH1 file instead of training
     std::optional<float> target_fps;    // replay overrides of the CSV header
     std::optional<float> light;
     std::optional<int> max_mhz;
@@ -312,6 +317,10 @@ bool parse_options(int argc, char** argv, int start, Options& options) {
                 std::fprintf(stderr, "splatconv: --sh must be 0 or 1\n");
                 return false;
             }
+        } else if (arg == "--palette-entries") {
+            auto v = value("--palette-entries");
+            if (!v) return false;
+            options.palette_entries = *v;
         } else if (arg == "--palette-trainer") {
             auto v = value("--palette-trainer");
             if (!v) return false;
@@ -698,6 +707,29 @@ int cmd_pack_dump_header(const std::string& path) {
     return 0;
 }
 
+// A PSH1 file (palettebench's vector dump: "PSH1", version 1, count, dims 9, then count x 9 floats)
+// read as palette entries.
+bool read_palette_entries(const std::string& path, std::vector<float>& entries) {
+    std::ifstream in(path, std::ios::binary);
+    char magic[4] = {};
+    std::uint32_t header[3] = {};
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char*>(header), sizeof(header));
+    if (!in || std::memcmp(magic, "PSH1", 4) != 0 || header[0] != 1 ||
+        header[2] != static_cast<std::uint32_t>(splatcore::kSh1Dims) || header[1] == 0 || header[1] > 65536) {
+        std::fprintf(stderr, "splatconv: %s is not a PSH1 file of 1..65536 SH1 vectors\n", path.c_str());
+        return false;
+    }
+    entries.resize(static_cast<std::size_t>(header[1]) * splatcore::kSh1Dims);
+    in.read(reinterpret_cast<char*>(entries.data()),
+            static_cast<std::streamsize>(entries.size() * sizeof(float)));
+    if (!in) {
+        std::fprintf(stderr, "splatconv: %s is truncated\n", path.c_str());
+        return false;
+    }
+    return true;
+}
+
 int cmd_pack(const Options& options) {
     const std::string& in = options.positional[1];
     const std::string& out = options.positional[2];
@@ -718,11 +750,33 @@ int cmd_pack(const Options& options) {
     if (!options.no_morton) splatcore::reorder_morton(cloud, splatcore::robust_aabb(cloud));
     std::string palette_json;
     std::optional<splatcore::Sh1Palette> trained;
-    if (options.palette_snap && options.sh1_palette == 0) {
+    if (options.palette_snap && options.sh1_palette == 0 && options.palette_entries.empty()) {
         std::fprintf(stderr, "splatconv: --palette-snap needs --sh1-palette K\n");
         return 1;
     }
-    if (options.sh1_palette != 0) {
+    if (!options.palette_entries.empty()) {
+        if (cloud.sh_degree != 1) {
+            std::fprintf(stderr, "splatconv: --palette-entries needs an SH degree 1 scene (got %d)\n",
+                         cloud.sh_degree);
+            return 1;
+        }
+        splatcore::Sh1Palette palette;
+        if (!read_palette_entries(options.palette_entries, palette.centroids)) return 1;
+        palette.labels.resize(cloud.count);
+        splatcore::assign_nearest(cloud.sh.data(), cloud.count, palette.centroids.data(), palette.size(),
+                                  palette.labels.data(), nullptr, options.palette_threads);
+        if (options.palette_snap) {
+            const splatcore::Status applied = splatcore::apply_sh1_palette(cloud, palette);
+            if (!applied) {
+                std::fprintf(stderr, "splatconv: %s\n", applied.error().c_str());
+                return 1;
+            }
+        }
+        palette_json = ", \"palette\": {\"entries\": \"" + json_escape(options.palette_entries) +
+                       "\", \"k\": " + std::to_string(palette.size()) +
+                       ", \"snapped\": " + (options.palette_snap ? "true" : "false") + "}";
+        if (!options.palette_snap) trained = std::move(palette);
+    } else if (options.sh1_palette != 0) {
         if (cloud.sh_degree != 1) {
             std::fprintf(stderr, "splatconv: --sh1-palette needs an SH degree 1 scene (got %d)\n",
                          cloud.sh_degree);
