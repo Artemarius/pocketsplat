@@ -82,12 +82,14 @@ constexpr std::size_t kChunk = 64;
 struct alignas(32) LaneState {
     __m256 best;
     __m256i idx;
+    __m256 second;  // kSecond only: the lane's second-lowest score (ties count twice)
 };
 
 inline __m256 bmul(const float* x, __m256 c) {
     return _mm256_mul_ps(_mm256_broadcast_ss(x), c);
 }
 
+template <bool kSecond>
 void scan_tile4(const float* const xs[4], LaneState* const st[4], const Soa& soa, std::size_t j0,
                 std::size_t j1) {
     const std::size_t s = soa.stride;
@@ -129,14 +131,19 @@ void scan_tile4(const float* const xs[4], LaneState* const st[4], const Soa& soa
         for (int p = 0; p < 4; ++p) {
             const __m256 score = _mm256_sub_ps(h, acc[p]);
             const __m256 better = _mm256_cmp_ps(score, st[p]->best, _CMP_LT_OQ);
+            if constexpr (kSecond) {
+                // Better: the old best becomes second; otherwise the score may still be second.
+                st[p]->second = _mm256_blendv_ps(_mm256_min_ps(st[p]->second, score), st[p]->best, better);
+            }
             st[p]->best = _mm256_blendv_ps(st[p]->best, score, better);
             st[p]->idx = _mm256_castps_si256(_mm256_blendv_ps(_mm256_castsi256_ps(st[p]->idx), idx, better));
         }
     }
 }
 
-void assign_range(const float* points, std::size_t begin, std::size_t end, const Soa& soa, const float* aos,
-                  std::uint16_t* labels, float* sq_dist) {
+template <bool kSecond>
+void assign_range_impl(const float* points, std::size_t begin, std::size_t end, const Soa& soa,
+                       const float* aos, std::uint16_t* labels, float* sq_dist, float* gap) {
     const std::uint32_t dims = soa.dims;
     LaneState state[kChunk + 1];  // the last one takes the padding points of a partial group
     for (std::size_t i0 = begin; i0 < end; i0 += kChunk) {
@@ -144,6 +151,7 @@ void assign_range(const float* points, std::size_t begin, std::size_t end, const
         for (std::size_t p = 0; p <= kChunk; ++p) {
             state[p].best = _mm256_set1_ps(kInf);
             state[p].idx = _mm256_setzero_si256();
+            state[p].second = _mm256_set1_ps(kInf);
         }
         for (std::size_t t0 = 0; t0 < soa.stride; t0 += kTile) {
             const std::size_t t1 = std::min<std::size_t>(soa.stride, t0 + kTile);
@@ -155,7 +163,7 @@ void assign_range(const float* points, std::size_t begin, std::size_t end, const
                     xs[q] = points + static_cast<std::size_t>(dims) * (i0 + (real ? p0 + q : p0));
                     st[q] = &state[real ? p0 + q : kChunk];
                 }
-                scan_tile4(xs, st, soa, t0, t1);
+                scan_tile4<kSecond>(xs, st, soa, t0, t1);
             }
         }
         for (std::size_t p = 0; p < n; ++p) {
@@ -176,15 +184,33 @@ void assign_range(const float* points, std::size_t begin, std::size_t end, const
             if (sq_dist != nullptr)
                 sq_dist[i - begin] =
                     exact_sq_dist(points + static_cast<std::size_t>(dims) * i, aos, label, dims);
+            if constexpr (kSecond) {
+                alignas(32) float lane_second[8];
+                _mm256_store_ps(lane_second, state[p].second);
+                float s2 = kInf;
+                for (int l = 0; l < 8; ++l) {
+                    s2 = std::min(s2, lane_second[l]);
+                    if (l != pick) s2 = std::min(s2, lane_best[l]);
+                }
+                gap[i - begin] = 2.0f * (s2 - lane_best[pick]);
+            }
         }
     }
+}
+
+void assign_range(const float* points, std::size_t begin, std::size_t end, const Soa& soa, const float* aos,
+                  std::uint16_t* labels, float* sq_dist, float* gap = nullptr) {
+    if (gap != nullptr)
+        assign_range_impl<true>(points, begin, end, soa, aos, labels, sq_dist, gap);
+    else
+        assign_range_impl<false>(points, begin, end, soa, aos, labels, sq_dist, nullptr);
 }
 
 #else
 
 // Portable kernel: the same scores in the same order, lowest index on ties.
 void assign_range(const float* points, std::size_t begin, std::size_t end, const Soa& soa, const float* aos,
-                  std::uint16_t* labels, float* sq_dist) {
+                  std::uint16_t* labels, float* sq_dist, float* gap = nullptr) {
     const std::size_t s = soa.stride;
     const float* c = soa.c.data();
     const std::uint32_t dims = soa.dims;
@@ -192,7 +218,7 @@ void assign_range(const float* points, std::size_t begin, std::size_t end, const
     const std::uint32_t tail = dims >= 8 ? blocks * 8 : 1;
     for (std::size_t i = begin; i < end; ++i) {
         const float* x = points + static_cast<std::size_t>(dims) * i;
-        float best = kInf;
+        float best = kInf, second = kInf;
         std::uint32_t best_j = 0;
         for (std::uint32_t j = 0; j < soa.k; ++j) {
             const auto t = [&](std::uint32_t d) { return x[d] * c[static_cast<std::size_t>(d) * s + j]; };
@@ -205,10 +231,14 @@ void assign_range(const float* points, std::size_t begin, std::size_t end, const
             }
             for (std::uint32_t d = tail; d < dims; ++d) acc = acc + t(d);
             const float score = soa.half_norm[j] - acc;
-            if (score < best) best = score, best_j = j;
+            if (score < best)
+                second = best, best = score, best_j = j;
+            else if (score < second)
+                second = score;
         }
         labels[i - begin] = static_cast<std::uint16_t>(best_j);
         if (sq_dist != nullptr) sq_dist[i - begin] = exact_sq_dist(x, aos, best_j, dims);
+        if (gap != nullptr) gap[i - begin] = 2.0f * (second - best);
     }
 }
 
@@ -354,6 +384,8 @@ struct Training {
     float split_eps = 0.0f;
     WorkerPool* pool = nullptr;
     std::mt19937_64* rng = nullptr;
+    std::uint64_t seed = 0;
+    Revival revival = Revival::kV1;
     std::vector<float>* centroids = nullptr;  // dims * k
     NdStats* stats = nullptr;
     const std::function<void(const NdTracePoint&)>* trace = nullptr;
@@ -515,13 +547,38 @@ void train_lloyd(const Training& tr) {
     }
 }
 
-// splatcore's train_emeans (arXiv 2611.09501 v1, Algorithm 1), unchanged but for the length.
+double median_of(std::vector<double>& scratch, const std::vector<double>& v) {
+    scratch = v;
+    const std::size_t mid = scratch.size() / 2;
+    std::nth_element(scratch.begin(), scratch.begin() + static_cast<std::ptrdiff_t>(mid), scratch.end());
+    const double hi = scratch[mid];
+    if (scratch.size() % 2 == 1) return hi;
+    const double lo = *std::max_element(scratch.begin(), scratch.begin() + static_cast<std::ptrdiff_t>(mid));
+    return 0.5 * (lo + hi);
+}
+
+// splatcore's train_emeans (arXiv 2611.09501 v1, Algorithm 1), unchanged but for the length, with the
+// revival chosen by tr.revival (Phase 13 study, docs/sh1-palette-research.md §3.2):
+//   v1   splatcore's revival, bit-identical (the removal cost R is tracked alongside as a diagnostic; it
+//        changes no label, centroid or random draw);
+//   v2   the paper's v2 revival (Appendix J.1, Eqs. 17-19), implemented from the paper; where it leaves
+//        a rule open, from Faiss contrib/e_means (MIT): R and U start at zero and each axis as a random
+//        unit vector, R ≤ 0 is always a candidate and always passes the gate, donors need mass > 0 and
+//        exclude every candidate, the i-th candidate pairs with the i-th donor, s uses the donor's mass
+//        before halving, identical halves are separated by one ulp in coordinate 0, and a split in the
+//        last epoch clears both entries' last-epoch sums (Faiss's route without handover);
+//   off  no revival.
+// v2's axes come from their own random stream, so v2 and off share the initialisation and every
+// shuffle; v1 draws its donors from the shared stream (as production does), so its shuffles differ
+// after its first revival.
 void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
     constexpr double kFloor = 0.1;
     constexpr double kInitCount = 1e-10;
     constexpr double kDeadFraction = 0.1;
     constexpr std::uint32_t kRevivalPeriod = 5;
     constexpr float kDelta = 0x1.0p-7f;
+    constexpr double kRemovalThreshold = 0.3;              // τ_R (v2, Appendix J.1)
+    constexpr double kSplitGain = 2.0 / std::numbers::pi;  // a Gaussian's split gain per unit λN
     WorkerPool& pool = *tr.pool;
     std::mt19937_64& rng = *tr.rng;
     const std::uint32_t k = tr.k;
@@ -529,6 +586,8 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
     const std::size_t m = tr.m;
     const std::size_t per_epoch = (m + batch - 1) / batch;
     const double total_updates = static_cast<double>(per_epoch) * tr.epochs;
+    const bool track_cost = tr.revival != Revival::kOff;
+    const bool v2 = tr.revival == Revival::kV2;
 
     std::vector<double> count(k, kInitCount), sum(static_cast<std::size_t>(dims) * k);
     for (std::uint32_t j = 0; j < k; ++j) {
@@ -546,6 +605,42 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
     std::vector<std::pair<double, std::uint32_t>> keys;
     Soa soa;
     std::uint32_t t = 0;
+    std::uint32_t epoch = 0;
+    bool last_epoch = false;
+
+    // Removal cost R (Eq. 17) and long axis U, u (Eq. 18).
+    std::vector<double> cost(track_cost ? k : 0, 0.0), scratch;
+    std::vector<float> gaps(track_cost ? batch : 0);
+    std::vector<double> axis_sum(v2 ? static_cast<std::size_t>(dims) * k : 0, 0.0);
+    std::vector<double> axis(v2 ? static_cast<std::size_t>(dims) * k : 0, 0.0);
+    std::vector<double> axis_norm(v2 ? k : 0, 0.0);
+    std::vector<double> y(dims);
+    std::vector<std::uint32_t> candidates, donors;
+    std::vector<std::uint8_t> is_candidate(v2 ? k : 0, 0);
+    if (v2) {
+        std::mt19937_64 axis_rng(tr.seed ^ 0x9e3779b97f4a7c15ull);
+        std::normal_distribution<double> normal(0.0, 1.0);
+        for (std::uint32_t j = 0; j < k; ++j) {
+            double norm = 0.0;
+            while (norm == 0.0) {
+                norm = 0.0;
+                for (std::uint32_t d = 0; d < dims; ++d) {
+                    axis[tr.at(j, d)] = normal(axis_rng);
+                    norm += axis[tr.at(j, d)] * axis[tr.at(j, d)];
+                }
+            }
+            norm = std::sqrt(norm);
+            for (std::uint32_t d = 0; d < dims; ++d) axis[tr.at(j, d)] /= norm;
+        }
+    }
+    tr.stats->revived_by_epoch.assign(tr.epochs, 0);
+    const auto record = [&](std::uint32_t moved) {
+        tr.stats->revived += moved;
+        if (t == kRevivalPeriod)
+            tr.stats->revived_first += moved;
+        else
+            tr.stats->revived_by_epoch[epoch] += moved;
+    };
 
     const auto set_centroid = [&](std::uint32_t j) {
         float* c = tr.centroid(j);
@@ -570,6 +665,13 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
                           [](const auto& a, const auto& b) {
                               return a.first != b.first ? a.first > b.first : a.second < b.second;
                           });
+        if (track_cost) {
+            const double cut = kRemovalThreshold * median_of(scratch, cost);
+            for (std::size_t s = 0; s < splits; ++s) {
+                const double r = cost[dead[s]];
+                if (r > 0.0 && r >= cut) ++tr.stats->v1_revived_nonredundant;
+            }
+        }
         for (std::size_t s = 0; s < splits; ++s) {
             const std::uint32_t j = dead[s];
             const std::uint32_t donor = keys[s].second;
@@ -589,12 +691,82 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
                 for (std::uint32_t d = 0; d < dims; ++d) sum[tr.at(c, d)] = half * tr.centroid(c)[d];
             }
         }
-        tr.stats->revived += static_cast<std::uint32_t>(splits);
+        record(static_cast<std::uint32_t>(splits));
+    };
+    const auto revive_v2 = [&]() {
+        for (std::uint32_t j = 0; j < k; ++j) {
+            double norm = 0.0;
+            for (std::uint32_t d = 0; d < dims; ++d) norm += axis_sum[tr.at(j, d)] * axis_sum[tr.at(j, d)];
+            axis_norm[j] = std::sqrt(norm);
+        }
+        const double cut = kRemovalThreshold * median_of(scratch, cost);
+        candidates.clear();
+        for (std::uint32_t j = 0; j < k; ++j) {
+            if (cost[j] <= 0.0 || cost[j] < cut) {
+                candidates.push_back(j);
+                is_candidate[j] = 1;
+            }
+        }
+        if (candidates.empty()) return;
+        std::stable_sort(candidates.begin(), candidates.end(),
+                         [&](std::uint32_t a, std::uint32_t b) { return cost[a] < cost[b]; });
+        donors.clear();
+        for (std::uint32_t j = 0; j < k; ++j) {
+            if (count[j] > 0.0 && is_candidate[j] == 0) donors.push_back(j);
+        }
+        for (const std::uint32_t j : candidates) is_candidate[j] = 0;
+        std::stable_sort(donors.begin(), donors.end(),
+                         [&](std::uint32_t a, std::uint32_t b) { return axis_norm[a] > axis_norm[b]; });
+        const std::size_t pairs = std::min(candidates.size(), donors.size());
+        std::uint32_t moved = 0;
+        for (std::size_t s = 0; s < pairs; ++s) {
+            const std::uint32_t c = candidates[s];
+            const std::uint32_t j = donors[s];
+            if (!(cost[c] <= 0.0 || kSplitGain * axis_norm[j] > cost[c])) break;
+            // Eq. 19: c_c = c_j + s u_j, c_j = c_j - s u_j, s = sqrt(2 ‖U_j‖ / (π N_j)), N_j before halving.
+            const double mass = count[j], norm = axis_norm[j];
+            const bool valid = norm > 0.0 && mass > 0.0 && std::isfinite(norm) && std::isfinite(mass);
+            const double spread = valid ? std::sqrt(2.0 * norm / (std::numbers::pi * mass)) : 0.0;
+            float* cj = tr.centroid(j);
+            float* cc = tr.centroid(c);
+            bool distinct = false;
+            for (std::uint32_t d = 0; d < dims; ++d) {
+                const double base = cj[d];
+                const double offset = spread * axis[tr.at(j, d)];
+                cc[d] = static_cast<float>(base + offset);
+                cj[d] = static_cast<float>(base - offset);
+                distinct = distinct || cc[d] != cj[d];
+            }
+            if (!distinct) cc[0] = std::nextafter(cc[0], kInf);
+            const double half = 0.5 * mass;
+            for (const std::uint32_t e : {c, j}) {
+                count[e] = half;
+                for (std::uint32_t d = 0; d < dims; ++d) sum[tr.at(e, d)] = half * tr.centroid(e)[d];
+            }
+            // Both halves take half of the donor's R and U and its axis.
+            cost[j] *= 0.5;
+            cost[c] = cost[j];
+            for (std::uint32_t d = 0; d < dims; ++d) {
+                axis_sum[tr.at(j, d)] *= 0.5;
+                axis_sum[tr.at(c, d)] = axis_sum[tr.at(j, d)];
+                axis[tr.at(c, d)] = axis[tr.at(j, d)];
+            }
+            axis_norm[j] *= 0.5;
+            axis_norm[c] = axis_norm[j];
+            if (last_epoch) {
+                for (const std::uint32_t e : {c, j}) {
+                    last_count[e] = 0;
+                    for (std::uint32_t d = 0; d < dims; ++d) last_sum[tr.at(e, d)] = 0.0;
+                }
+            }
+            ++moved;
+        }
+        record(moved);
     };
 
-    for (std::uint32_t epoch = 0; epoch < tr.epochs; ++epoch) {
+    for (epoch = 0; epoch < tr.epochs; ++epoch) {
         for (std::size_t i = m; i > 1; --i) std::swap(order[i - 1], order[bounded(rng, i)]);
-        const bool last_epoch = epoch + 1 == tr.epochs;
+        last_epoch = epoch + 1 == tr.epochs;
         for (std::size_t b0 = 0; b0 < m; b0 += batch) {
             const std::size_t bn = std::min<std::size_t>(batch, m - b0);
             for (std::size_t p = 0; p < bn; ++p)
@@ -603,7 +775,7 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
             fill_soa(soa, tr.centroids->data(), k, dims);
             pool.dynamic(bn, [&](std::size_t begin, std::size_t end) {
                 assign_range(points.data(), begin, end, soa, tr.centroids->data(), labels.data() + begin,
-                             nullptr);
+                             nullptr, track_cost ? gaps.data() + begin : nullptr);
             });
             tr.stats->pairs += static_cast<std::uint64_t>(bn) * k;
 
@@ -613,10 +785,27 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
             const double gamma = 1.0 - alpha;
             for (double& n : count) n *= gamma;
             for (double& s : sum) s *= gamma;
+            for (double& r : cost) r *= gamma;
+            for (double& u : axis_sum) u *= gamma;
             touched.clear();
             for (std::size_t p = 0; p < bn; ++p) {
                 const std::uint16_t a = labels[p];
                 const float* x = points.data() + static_cast<std::size_t>(dims) * p;
+                if (track_cost) {
+                    const float g = gaps[p];
+                    cost[a] += alpha * (std::isfinite(g) ? static_cast<double>(g) : 0.0);
+                }
+                if (v2) {
+                    // Eq. 18 (Oja): U_a += α (u_aᵀ y) y, y = x − c_a, c_a before this batch's update.
+                    const float* c = tr.centroid(a);
+                    double proj = 0.0;
+                    for (std::uint32_t d = 0; d < dims; ++d) {
+                        y[d] = static_cast<double>(x[d]) - c[d];
+                        proj += y[d] * axis[tr.at(a, d)];
+                    }
+                    double* u = axis_sum.data() + static_cast<std::size_t>(dims) * a;
+                    for (std::uint32_t d = 0; d < dims; ++d) u[d] += alpha * proj * y[d];
+                }
                 count[a] += alpha;
                 double* s = sum.data() + static_cast<std::size_t>(dims) * a;
                 for (std::uint32_t d = 0; d < dims; ++d) s[d] += alpha * x[d];
@@ -628,8 +817,26 @@ void train_emeans(const Training& tr, std::uint32_t batch, double alpha0) {
                 if (touched_at[a] != t + 1) touched_at[a] = t + 1, touched.push_back(a);
             }
             for (const std::uint32_t j : touched) set_centroid(j);
+            if (v2) {
+                // u = U / ‖U‖ where ‖U‖ > 0 (the decay alone does not turn an axis).
+                for (const std::uint32_t j : touched) {
+                    double norm = 0.0;
+                    for (std::uint32_t d = 0; d < dims; ++d)
+                        norm += axis_sum[tr.at(j, d)] * axis_sum[tr.at(j, d)];
+                    norm = std::sqrt(norm);
+                    if (norm > 0.0) {
+                        for (std::uint32_t d = 0; d < dims; ++d)
+                            axis[tr.at(j, d)] = axis_sum[tr.at(j, d)] / norm;
+                    }
+                }
+            }
             ++t;
-            if (t % kRevivalPeriod == 0) revive();
+            if (t % kRevivalPeriod == 0) {
+                if (tr.revival == Revival::kV1)
+                    revive();
+                else if (v2)
+                    revive_v2();
+            }
         }
     }
     for (std::uint32_t j = 0; j < k; ++j) {
@@ -651,6 +858,18 @@ double emeans_step(double n, double k, double batch, double epochs) {
 
 const char* nd_trainer_name(NdTrainer trainer) {
     return trainer == NdTrainer::kLloyd ? "lloyd" : "emeans";
+}
+
+const char* revival_name(Revival revival) {
+    switch (revival) {
+        case Revival::kV1:
+            return "v1";
+        case Revival::kV2:
+            return "v2";
+        case Revival::kOff:
+            return "off";
+    }
+    return "?";
 }
 
 const char* batch_law_name(BatchLaw law) {
@@ -735,6 +954,8 @@ bool train_nd_palette(const float* x, std::size_t count, const NdParams& params,
     tr.split_eps = std::max(1e-7f, 1e-4f * static_cast<float>(std::sqrt(sum_sq / static_cast<double>(m))));
     tr.pool = &pool;
     tr.rng = &rng;
+    tr.seed = params.seed;
+    tr.revival = params.revival;
     tr.centroids = &out.centroids;
     tr.stats = &out.stats;
     tr.trace = &params.trace;
@@ -775,6 +996,55 @@ bool train_nd_palette(const float* x, std::size_t count, const NdParams& params,
     }
     out.stats.mse = err / static_cast<double>(count);
     out.stats.used_entropy = used_entropy(used, count, out.stats.dead);
+    {
+        // Error tail over every point.
+        const auto quantile = [](std::vector<float>& v, double q) {
+            const auto at = static_cast<std::size_t>(std::floor(q * static_cast<double>(v.size() - 1)));
+            std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(at), v.end());
+            return static_cast<double>(v[at]);
+        };
+        out.stats.err_max = *std::max_element(sq_dist.begin(), sq_dist.end());
+        out.stats.err_p999 = quantile(sq_dist, 0.999);
+        out.stats.err_p99 = quantile(sq_dist, 0.99);
+    }
+    if (k > 1) {
+        // Nearest other entry of every entry (exact, in double).
+        std::vector<float> nn(k);
+        const std::vector<float>& c = out.centroids;
+        pool.ranges(k, [&](std::uint32_t, std::size_t begin, std::size_t end) {
+            for (std::size_t j = begin; j < end; ++j) {
+                double best = std::numeric_limits<double>::infinity();
+                for (std::size_t i = 0; i < k; ++i) {
+                    if (i == j) continue;
+                    double d2 = 0.0;
+                    for (std::uint32_t d = 0; d < dims; ++d) {
+                        const double v = double(c[dims * j + d]) - c[dims * i + d];
+                        d2 += v * v;
+                    }
+                    best = std::min(best, d2);
+                }
+                nn[j] = static_cast<float>(std::sqrt(best));
+            }
+        });
+        std::uint32_t exact = 0;
+        for (float v : nn) exact += v == 0.0f ? 1u : 0u;
+        std::vector<float> sorted = nn;
+        std::sort(sorted.begin(), sorted.end());
+        const auto at = [&](double q) {
+            return static_cast<double>(sorted[static_cast<std::size_t>(q * (k - 1))]);
+        };
+        out.stats.nn_p01 = at(0.01);
+        out.stats.nn_p10 = at(0.10);
+        out.stats.nn_median = at(0.5);
+        std::uint32_t d10 = 0, d25 = 0;
+        for (float v : nn) {
+            d10 += v < 0.10 * out.stats.nn_median ? 1u : 0u;
+            d25 += v < 0.25 * out.stats.nn_median ? 1u : 0u;
+        }
+        out.stats.near_dup_10 = d10;
+        out.stats.near_dup_25 = d25;
+        out.stats.exact_dup = exact;
+    }
     out.stats.wall_ms = elapsed_ms(start);
     return true;
 }
@@ -787,6 +1057,17 @@ void assign_nd(const float* points, std::size_t n, const float* centroids, std::
     WorkerPool pool(resolve_threads(threads, n));
     pool.dynamic(n, [&](std::size_t begin, std::size_t end) {
         assign_range(points, begin, end, soa, centroids, labels + begin, nullptr);
+    });
+}
+
+void assign_nd_gap(const float* points, std::size_t n, const float* centroids, std::uint32_t k,
+                   std::uint32_t dims, std::uint16_t* labels, float* gaps, std::uint32_t threads) {
+    if (n == 0 || k == 0 || dims == 0) return;
+    Soa soa;
+    fill_soa(soa, centroids, k, dims);
+    WorkerPool pool(resolve_threads(threads, n));
+    pool.dynamic(n, [&](std::size_t begin, std::size_t end) {
+        assign_range(points, begin, end, soa, centroids, labels + begin, nullptr, gaps + begin);
     });
 }
 

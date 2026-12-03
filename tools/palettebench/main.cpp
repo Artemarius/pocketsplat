@@ -28,6 +28,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <random>
 #include <string>
 #include <thread>
@@ -49,38 +50,42 @@ constexpr char kMagic[4] = {'P', 'S', 'H', '1'};
 constexpr std::uint32_t kVersion = 1;
 
 void usage() {
-    std::fprintf(stderr,
-                 "palettebench - SH1 palette trainer bench (Phase 8 B)\n"
-                 "\n"
-                 "  palettebench <scene.ply|scene.spz|vectors.sh1> [options]\n"
-                 "\n"
-                 "  --write-sh1 FILE      write the SH1 vectors (pack order) to FILE and exit\n"
-                 "  --trainer LIST        lloyd,hamerly,emeans (default emeans)\n"
-                 "  --k LIST              palette sizes (default 4096)\n"
-                 "  --epochs LIST         epochs per run (default 3)\n"
-                 "  --seed LIST           seeds (default 1)\n"
-                 "  --cap LIST            training cap in points per palette entry, 0 = all (default 0)\n"
-                 "  --threads N           training threads (default 0 = all hardware threads)\n"
-                 "  --batch B             e-means batch size (default 0 = scaling law)\n"
-                 "  --alpha0 A            e-means initial step (default 0 = scaling law)\n"
-                 "  --repeat R            run each configuration R times (default 1)\n"
-                 "  --csv FILE            append rows to FILE (header written if new); default stdout\n"
-                 "  --label TEXT          free text for the 'label' column (machine, build, ...)\n"
-                 "\n"
-                 "\n"
-                 "Phase 11, d-generic trainers (desktop study; docs/e-means-vs-lloyd.md):\n"
-                 "  palettebench <scene.ply|scene.spz> --write-sh3 FILE   bands 1-3 (45 floats per splat)\n"
-                 "  palettebench <vectors.sh3> [options above] [--bands LIST] [--batch-law LIST]\n"
-                 "  --bands LIST          1, 2, 3, 123, ... (default 1): SH bands that form the vector\n"
-                 "  --trainer LIST        lloyd,emeans here (lloyd also writes a 'trace' row per epoch)\n"
-                 "  --batch-law LIST      auto,knee,knee8 (default auto: knee / 8 up to d = 16, knee above)\n"
-                 "  --write-snapped FILE  one run only: write the input .sh3 with the bands' columns\n"
-                 "                        replaced by their palette entries (same order)\n"
-                 "  --check-production    bands 1 only: also train with splatcore and require identical\n"
-                 "                        palettes and labels (exit 1 otherwise)\n"
-                 "  palettebench --self-test    d-generic trainers against splatcore on synthetic data\n"
-                 "\n"
-                 "LIST is comma separated. The CSV row of each run is also printed to stderr.\n");
+    std::fprintf(
+        stderr,
+        "palettebench - SH1 palette trainer bench (Phase 8 B)\n"
+        "\n"
+        "  palettebench <scene.ply|scene.spz|vectors.sh1> [options]\n"
+        "\n"
+        "  --write-sh1 FILE      write the SH1 vectors (pack order) to FILE and exit\n"
+        "  --trainer LIST        lloyd,hamerly,emeans (default emeans)\n"
+        "  --k LIST              palette sizes (default 4096)\n"
+        "  --epochs LIST         epochs per run (default 3)\n"
+        "  --seed LIST           seeds (default 1)\n"
+        "  --cap LIST            training cap in points per palette entry, 0 = all (default 0)\n"
+        "  --threads N           training threads (default 0 = all hardware threads)\n"
+        "  --batch B             e-means batch size (default 0 = scaling law)\n"
+        "  --alpha0 A            e-means initial step (default 0 = scaling law)\n"
+        "  --repeat R            run each configuration R times (default 1)\n"
+        "  --csv FILE            append rows to FILE (header written if new); default stdout\n"
+        "  --label TEXT          free text for the 'label' column (machine, build, ...)\n"
+        "\n"
+        "\n"
+        "Phase 11, d-generic trainers (desktop study; docs/e-means-vs-lloyd.md):\n"
+        "  palettebench <scene.ply|scene.spz> --write-sh3 FILE   bands 1-3 (45 floats per splat)\n"
+        "  palettebench <vectors.sh3> [options above] [--bands LIST] [--batch-law LIST]\n"
+        "  --bands LIST          1, 2, 3, 123, ... (default 1): SH bands that form the vector\n"
+        "  --trainer LIST        lloyd,emeans here (lloyd also writes a 'trace' row per epoch)\n"
+        "  --batch-law LIST      auto,knee,knee8 (default auto: knee / 8 up to d = 16, knee above)\n"
+        "  --write-snapped FILE  one run only: write the input .sh3 with the bands' columns\n"
+        "                        replaced by their palette entries (same order)\n"
+        "  --check-production    bands 1 only: also train with splatcore and require identical\n"
+        "                        palettes and labels (exit 1 otherwise)\n"
+        "  --revival LIST        v1,v2,off (default v1 = splatcore's): e-means dead-cluster revival\n"
+        "                        (Phase 13, docs/sh1-palette-research.md 3.2); with a .sh1 input it\n"
+        "                        selects the d-generic trainers (band 1)\n"
+        "  palettebench --self-test    d-generic trainers against splatcore on synthetic data\n"
+        "\n"
+        "LIST is comma separated. The CSV row of each run is also printed to stderr.\n");
 }
 
 std::vector<std::string> split(const std::string& s) {
@@ -251,12 +256,13 @@ bool band_columns(const std::string& bands, std::vector<std::uint32_t>& columns)
     return !columns.empty();
 }
 
-std::vector<float> select_columns(const std::vector<float>& sh3, const std::vector<std::uint32_t>& columns) {
-    const std::size_t count = sh3.size() / kSh3Dims;
+std::vector<float> select_columns(const std::vector<float>& sh3, const std::vector<std::uint32_t>& columns,
+                                  std::size_t stride = kSh3Dims) {
+    const std::size_t count = sh3.size() / stride;
     const std::size_t dims = columns.size();
     std::vector<float> out(count * dims);
     for (std::size_t i = 0; i < count; ++i) {
-        for (std::size_t d = 0; d < dims; ++d) out[i * dims + d] = sh3[i * kSh3Dims + columns[d]];
+        for (std::size_t d = 0; d < dims; ++d) out[i * dims + d] = sh3[i * stride + columns[d]];
     }
     return out;
 }
@@ -400,6 +406,80 @@ int self_test() {
         check(wrong == 0, "kernel d=" + std::to_string(dims) + " k=" + std::to_string(k) + ": " +
                               std::to_string(wrong) + " labels differ from scalar scores");
     }
+    // 4. The second-best gap (v2's removal cost) against exact d2 - d1, with an exact duplicate
+    //    centroid (its points must get a zero gap). Scores cancel for near-ties: absolute tolerance
+    //    relative to the vectors' squared norms.
+    for (const std::uint32_t dims : {3u, 9u, 45u}) {
+        constexpr std::size_t n = 1003;
+        constexpr std::uint32_t k = 1100;
+        const std::vector<float> x = synthetic(n, dims, 50, dims + 7);
+        std::vector<float> c = synthetic(k, dims, 50, dims + 107);
+        std::copy_n(c.begin(), dims, c.begin() + dims);  // entry 1 = entry 0
+        std::vector<std::uint16_t> labels(n), plain(n);
+        std::vector<float> gaps(n);
+        palettebench::assign_nd_gap(x.data(), n, c.data(), k, dims, labels.data(), gaps.data(), 3);
+        palettebench::assign_nd(x.data(), n, c.data(), k, dims, plain.data(), 3);
+        double max_norm = 0.0;
+        for (std::uint32_t j = 0; j < k; ++j) {
+            double s = 0.0;
+            for (std::uint32_t d = 0; d < dims; ++d) s += double(c[j * dims + d]) * c[j * dims + d];
+            max_norm = std::max(max_norm, s);
+        }
+        std::size_t bad = 0, dup_points = 0, dup_nonzero = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            double d1 = std::numeric_limits<double>::infinity(), d2 = d1, xx = 0.0;
+            for (std::uint32_t j = 0; j < k; ++j) {
+                double s = 0.0;
+                for (std::uint32_t d = 0; d < dims; ++d) {
+                    const double v = double(x[i * dims + d]) - c[j * dims + d];
+                    s += v * v;
+                }
+                if (s < d1)
+                    d2 = d1, d1 = s;
+                else if (s < d2)
+                    d2 = s;
+            }
+            for (std::uint32_t d = 0; d < dims; ++d) xx += double(x[i * dims + d]) * x[i * dims + d];
+            const double tol = 1e-5 * (xx + max_norm);
+            bad += (labels[i] != plain[i] || std::abs(double(gaps[i]) - (d2 - d1)) > tol) ? 1 : 0;
+            if (labels[i] == 0) {
+                ++dup_points;
+                dup_nonzero += gaps[i] != 0.0f ? 1 : 0;
+            }
+        }
+        check(bad == 0 && dup_nonzero == 0,
+              "gap kernel d=" + std::to_string(dims) + ": " + std::to_string(bad) + " labels/gaps off, " +
+                  std::to_string(dup_nonzero) + " of " + std::to_string(dup_points) +
+                  " points of a duplicated entry with a nonzero gap");
+    }
+    // 5. Revival arms (Phase 13): off revives nothing, v2 is deterministic and its counts add up.
+    {
+        const std::vector<float> x = synthetic(kCount, 9, 80, 11);
+        const auto run = [&](palettebench::Revival revival, palettebench::NdPalette& p) {
+            palettebench::NdParams nd;
+            nd.dims = 9;
+            nd.k = 600;
+            nd.epochs = 3;
+            nd.trainer = palettebench::NdTrainer::kEMeans;
+            nd.seed = 5;
+            nd.threads = 3;
+            nd.revival = revival;
+            std::string error;
+            return palettebench::train_nd_palette(x.data(), kCount, nd, p, error);
+        };
+        palettebench::NdPalette off, v1, a, b;
+        const bool ok = run(palettebench::Revival::kOff, off) && run(palettebench::Revival::kV1, v1) &&
+                        run(palettebench::Revival::kV2, a) && run(palettebench::Revival::kV2, b);
+        std::uint32_t total = a.stats.revived_first;
+        for (std::uint32_t r : a.stats.revived_by_epoch) total += r;
+        check(ok && off.stats.revived == 0, "revival off: no revivals");
+        check(ok && a.centroids == b.centroids && a.labels == b.labels, "revival v2: deterministic");
+        check(ok && total == a.stats.revived && std::isfinite(a.stats.mse) && a.stats.mse > 0.0,
+              "revival v2: " + std::to_string(a.stats.revived) + " revivals (" +
+                  std::to_string(a.stats.revived_first) +
+                  " at the first check), mse v2 / v1 / off = " + std::to_string(a.stats.mse) + " / " +
+                  std::to_string(v1.stats.mse) + " / " + std::to_string(off.stats.mse));
+    }
     std::fprintf(stderr, "%s\n",
                  failures == 0 ? "palettebench self-test passed" : "palettebench self-test FAILED");
     return failures == 0 ? 0 : 1;
@@ -408,7 +488,9 @@ int self_test() {
 const char* kNdCsvHeader =
     "label,input,count,bands,dims,trainer,batch_law,k,epochs,seed,threads,batch,alpha0,updates,revived,"
     "source,"
-    "epochs_run,pairs,mse,dead,used_entropy_bits,energy,variance,train_ms,wall_ms\n";
+    "epochs_run,pairs,mse,dead,used_entropy_bits,energy,variance,train_ms,wall_ms,"
+    "revival,revived_first,revived_by_epoch,v1_revived_nonredundant,err_p99,err_p999,err_max,nn_p01,nn_p10,"
+    "nn_median,near_dup_10,near_dup_25,exact_dup\n";
 
 const char* kCsvHeader =
     "label,input,count,trainer,k,epochs,seed,cap_per_entry,train_count,threads,batch,alpha0,updates,revived,"
@@ -418,6 +500,7 @@ struct NdOptions {
     std::vector<std::string> bands = {"1"};
     std::vector<palettebench::NdTrainer> trainers;
     std::vector<palettebench::BatchLaw> laws = {palettebench::BatchLaw::kAuto};
+    std::vector<palettebench::Revival> revivals = {palettebench::Revival::kV1};
     std::vector<std::uint64_t> ks, epochs, seeds;
     std::uint64_t threads = 0, batch = 0;
     double alpha0 = 0.0;
@@ -426,11 +509,18 @@ struct NdOptions {
     std::string write_snapped;  // one run only: the input with the bands' columns snapped to the palette
 };
 
-// The d-generic runs over a .sh3 file: every band list x k x law x trainer x epochs x seed.
+// The d-generic runs over a .sh3 file, or a .sh1 file (band 1 only): every band list x k x law x
+// trainer x revival x epochs x seed.
 int run_nd(const std::string& input, const NdOptions& o) {
     std::vector<float> sh3;
     std::string error;
-    if (!read_vectors(input, kMagic3, kSh3Dims, sh3, error)) {
+    const bool is_sh1 = has_ext(input, ".sh1");
+    const std::size_t stride = is_sh1 ? splatcore::kSh1Dims : kSh3Dims;
+    if (is_sh1 && (o.bands.size() != 1 || o.bands[0] != "1")) {
+        std::fprintf(stderr, "palettebench: a .sh1 input holds band 1 only\n");
+        return 1;
+    }
+    if (is_sh1 ? !read_sh1(input, sh3, error) : !read_vectors(input, kMagic3, kSh3Dims, sh3, error)) {
         std::fprintf(stderr, "palettebench: %s\n", error.c_str());
         return 1;
     }
@@ -459,9 +549,9 @@ int run_nd(const std::string& input, const NdOptions& o) {
     const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
     const unsigned threads = o.threads != 0 ? static_cast<unsigned>(o.threads) : hw;
     int status = 0;
-    if (!o.write_snapped.empty() &&
-        o.bands.size() * o.ks.size() * o.laws.size() * o.trainers.size() * o.epochs.size() * o.seeds.size() !=
-            1) {
+    if (!o.write_snapped.empty() && o.bands.size() * o.ks.size() * o.laws.size() * o.trainers.size() *
+                                            o.revivals.size() * o.epochs.size() * o.seeds.size() !=
+                                        1) {
         std::fprintf(stderr, "palettebench: --write-snapped takes exactly one run\n");
         return 1;
     }
@@ -471,7 +561,7 @@ int run_nd(const std::string& input, const NdOptions& o) {
             std::fprintf(stderr, "palettebench: bad band list %s\n", bands.c_str());
             return 1;
         }
-        const std::vector<float> x = select_columns(sh3, columns);
+        const std::vector<float> x = select_columns(sh3, columns, stride);
         const auto dims = static_cast<std::uint32_t>(columns.size());
         const std::size_t count = x.size() / dims;
         double energy = 0.0, variance = 0.0;
@@ -479,76 +569,94 @@ int run_nd(const std::string& input, const NdOptions& o) {
         for (const std::uint64_t k : o.ks) {
             for (const palettebench::BatchLaw law : o.laws) {
                 for (const palettebench::NdTrainer trainer : o.trainers) {
-                    // Lloyd ignores the batch law: run it once, with the first law in the list.
+                    // Lloyd ignores the batch law and the revival: run it once, with the first of each.
                     if (trainer == palettebench::NdTrainer::kLloyd && law != o.laws.front()) continue;
-                    for (const std::uint64_t e : o.epochs) {
-                        for (const std::uint64_t seed : o.seeds) {
-                            palettebench::NdParams params;
-                            params.dims = dims;
-                            params.k = static_cast<std::uint32_t>(k);
-                            params.epochs = static_cast<std::uint32_t>(e);
-                            params.trainer = trainer;
-                            params.seed = seed;
-                            params.threads = static_cast<std::uint32_t>(o.threads);
-                            params.batch = static_cast<std::uint32_t>(o.batch);
-                            params.alpha0 = o.alpha0;
-                            params.law = law;
-                            const char* law_name = trainer == palettebench::NdTrainer::kLloyd
+                    for (const palettebench::Revival revival : o.revivals) {
+                        if (trainer == palettebench::NdTrainer::kLloyd && revival != o.revivals.front())
+                            continue;
+                        const char* revival_name = trainer == palettebench::NdTrainer::kLloyd
                                                        ? "-"
-                                                       : palettebench::batch_law_name(
-                                                             palettebench::resolve_batch_law(law, dims));
-                            char prefix[512];
-                            std::snprintf(prefix, sizeof(prefix),
-                                          "%s,%s,%zu,%s,%u,%s,%s,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%u",
-                                          o.label.c_str(), input_name.c_str(), count, bands.c_str(), dims,
-                                          palettebench::nd_trainer_name(trainer), law_name, k, e, seed,
-                                          threads);
-                            params.trace = [&](const palettebench::NdTracePoint& t) {
-                                char row[1024];
+                                                       : palettebench::revival_name(revival);
+                        for (const std::uint64_t e : o.epochs) {
+                            for (const std::uint64_t seed : o.seeds) {
+                                palettebench::NdParams params;
+                                params.dims = dims;
+                                params.k = static_cast<std::uint32_t>(k);
+                                params.epochs = static_cast<std::uint32_t>(e);
+                                params.trainer = trainer;
+                                params.seed = seed;
+                                params.threads = static_cast<std::uint32_t>(o.threads);
+                                params.batch = static_cast<std::uint32_t>(o.batch);
+                                params.alpha0 = o.alpha0;
+                                params.law = law;
+                                params.revival = revival;
+                                const char* law_name = trainer == palettebench::NdTrainer::kLloyd
+                                                           ? "-"
+                                                           : palettebench::batch_law_name(
+                                                                 palettebench::resolve_batch_law(law, dims));
+                                char prefix[512];
+                                std::snprintf(prefix, sizeof(prefix),
+                                              "%s,%s,%zu,%s,%u,%s,%s,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%u",
+                                              o.label.c_str(), input_name.c_str(), count, bands.c_str(), dims,
+                                              palettebench::nd_trainer_name(trainer), law_name, k, e, seed,
+                                              threads);
+                                params.trace = [&](const palettebench::NdTracePoint& t) {
+                                    char row[1024];
+                                    std::snprintf(row, sizeof(row),
+                                                  "%s,0,0,0,0,trace,%u,%" PRIu64
+                                                  ",%.9g,%u,%.6g,%.9g,%.9g,%.1f,%.1f,,,,,,,,,,,,,\n",
+                                                  prefix, t.epoch, t.pairs, t.mse, t.dead, t.used_entropy,
+                                                  energy, variance, t.ms, t.ms);
+                                    emit(row);
+                                };
+                                palettebench::NdPalette p;
+                                if (!palettebench::train_nd_palette(x.data(), count, params, p, error)) {
+                                    std::fprintf(stderr, "palettebench: %s\n", error.c_str());
+                                    status = 1;
+                                    continue;
+                                }
+                                const palettebench::NdStats& st = p.stats;
+                                std::string by_epoch;
+                                for (std::size_t i = 0; i < st.revived_by_epoch.size(); ++i)
+                                    by_epoch += (i ? "|" : "") + std::to_string(st.revived_by_epoch[i]);
+                                char row[2048];
                                 std::snprintf(row, sizeof(row),
-                                              "%s,0,0,0,0,trace,%u,%" PRIu64
-                                              ",%.9g,%u,%.6g,%.9g,%.9g,%.1f,%.1f\n",
-                                              prefix, t.epoch, t.pairs, t.mse, t.dead, t.used_entropy, energy,
-                                              variance, t.ms, t.ms);
+                                              "%s,%u,%.6g,%u,%u,run,%u,%" PRIu64
+                                              ",%.9g,%u,%.6g,%.9g,%.9g,%.1f,%.1f,%s,%u,%s,%u,%.9g,%.9g,%.9g,%"
+                                              ".9g,%.9g,%.9g,%u,%u,%u\n",
+                                              prefix, st.batch, st.alpha0, st.updates, st.revived,
+                                              st.epochs_run, st.pairs, st.mse, st.dead, st.used_entropy,
+                                              energy, variance, st.train_ms, st.wall_ms, revival_name,
+                                              st.revived_first, by_epoch.c_str(), st.v1_revived_nonredundant,
+                                              st.err_p99, st.err_p999, st.err_max, st.nn_p01, st.nn_p10,
+                                              st.nn_median, st.near_dup_10, st.near_dup_25, st.exact_dup);
                                 emit(row);
-                            };
-                            palettebench::NdPalette p;
-                            if (!palettebench::train_nd_palette(x.data(), count, params, p, error)) {
-                                std::fprintf(stderr, "palettebench: %s\n", error.c_str());
-                                status = 1;
-                                continue;
-                            }
-                            const palettebench::NdStats& st = p.stats;
-                            char row[1024];
-                            std::snprintf(
-                                row, sizeof(row),
-                                "%s,%u,%.6g,%u,%u,run,%u,%" PRIu64 ",%.9g,%u,%.6g,%.9g,%.9g,%.1f,%.1f\n",
-                                prefix, st.batch, st.alpha0, st.updates, st.revived, st.epochs_run, st.pairs,
-                                st.mse, st.dead, st.used_entropy, energy, variance, st.train_ms, st.wall_ms);
-                            emit(row);
-                            if (!o.write_snapped.empty()) {
-                                std::vector<float> snapped = sh3;
-                                for (std::size_t i = 0; i < count; ++i) {
-                                    const float* c =
-                                        p.centroids.data() + static_cast<std::size_t>(dims) * p.labels[i];
-                                    for (std::size_t d = 0; d < dims; ++d)
-                                        snapped[i * kSh3Dims + columns[d]] = c[d];
+                                if (!o.write_snapped.empty()) {
+                                    std::vector<float> snapped = sh3;
+                                    for (std::size_t i = 0; i < count; ++i) {
+                                        const float* c =
+                                            p.centroids.data() + static_cast<std::size_t>(dims) * p.labels[i];
+                                        for (std::size_t d = 0; d < dims; ++d)
+                                            snapped[i * stride + columns[d]] = c[d];
+                                    }
+                                    if (is_sh1
+                                            ? !write_sh1(o.write_snapped, snapped)
+                                            : !write_vectors(o.write_snapped, kMagic3, kSh3Dims, snapped)) {
+                                        std::fprintf(stderr, "palettebench: cannot write %s\n",
+                                                     o.write_snapped.c_str());
+                                        return 1;
+                                    }
                                 }
-                                if (!write_vectors(o.write_snapped, kMagic3, kSh3Dims, snapped)) {
-                                    std::fprintf(stderr, "palettebench: cannot write %s\n",
-                                                 o.write_snapped.c_str());
-                                    return 1;
+                                if (o.check_production) {
+                                    std::string why;
+                                    const bool same = dims == splatcore::kSh1Dims &&
+                                                      matches_production(x.data(), count, params, p, why);
+                                    std::fprintf(
+                                        stderr, "palettebench: production check %s%s%s\n",
+                                        same ? "IDENTICAL" : "FAILED", same ? "" : ": ",
+                                        same ? "" : (dims == splatcore::kSh1Dims ? why.c_str() : "d != 9"));
+                                    status = same ? status : 1;
                                 }
-                            }
-                            if (o.check_production) {
-                                std::string why;
-                                const bool same = dims == splatcore::kSh1Dims &&
-                                                  matches_production(x.data(), count, params, p, why);
-                                std::fprintf(
-                                    stderr, "palettebench: production check %s%s%s\n",
-                                    same ? "IDENTICAL" : "FAILED", same ? "" : ": ",
-                                    same ? "" : (dims == splatcore::kSh1Dims ? why.c_str() : "d != 9"));
-                                status = same ? status : 1;
                             }
                         }
                     }
@@ -572,6 +680,7 @@ int main(int argc, char** argv) {
     std::vector<PaletteTrainer> trainers = {PaletteTrainer::kEMeans};
     std::vector<std::string> trainer_names = {"emeans"};
     NdOptions nd;
+    bool nd_requested = false;  // --revival: the d-generic trainers, also for a .sh1 input
     std::vector<std::uint64_t> ks = {4096}, epochs = {3}, seeds = {1}, caps = {0};
     std::uint64_t threads = 0, batch = 0, repeat = 1;
     double alpha0 = 0.0;
@@ -609,6 +718,20 @@ int main(int argc, char** argv) {
                     ok = false;
             }
             ok = ok && !nd.laws.empty();
+        } else if (arg == "--revival") {
+            nd.revivals.clear();
+            for (const std::string& r : split(value)) {
+                if (r == "v1")
+                    nd.revivals.push_back(palettebench::Revival::kV1);
+                else if (r == "v2")
+                    nd.revivals.push_back(palettebench::Revival::kV2);
+                else if (r == "off")
+                    nd.revivals.push_back(palettebench::Revival::kOff);
+                else
+                    ok = false;
+            }
+            ok = ok && !nd.revivals.empty();
+            nd_requested = true;
         } else if (arg == "--csv") {
             csv_path = value;
         } else if (arg == "--label") {
@@ -671,7 +794,7 @@ int main(int argc, char** argv) {
                      write_sh3_path.c_str());
         return 0;
     }
-    if (has_ext(input, ".sh3")) {
+    if (has_ext(input, ".sh3") || (nd_requested && has_ext(input, ".sh1"))) {
         for (const std::string& t : trainer_names) {
             if (t == "lloyd") {
                 nd.trainers.push_back(palettebench::NdTrainer::kLloyd);
