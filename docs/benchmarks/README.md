@@ -185,6 +185,9 @@ Every measurement lives here as a CSV plus a short note. Nothing is quoted from 
   at the uncut and the own start view. `budget-rules-4877986-*` is the numpy prototype on six scenes;
   `budget-rules-90e9acb-*` the C++ rule on 13 (`cpp_vs_numpy_differ`: kept splats the two choose
   differently). Desktop RTX 3060, 864×1872, exact render.
+  `budget-rules-f2388b1-*`: the same at 500 K and 2 M (stump, beetle, drjohnson; `budget` column).
+  `budget-visible-f2388b1-*`: the 1 M arms' visible splats only, also at the phone's settings
+  (16-bit keys, cull 0.1 px).
 - `quality-<device>-<hash>-<w>x<h>.csv` — image-quality A/B of renderer variants from
   `scripts/quality_ab.py` (desktop host, offscreen at the phone's pixel count): PSNR against the
   exact reference at six fixed poses, share of pixels that moved > 2 LSB, and the visible-splat
