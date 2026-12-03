@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import android.widget.TextView
 import java.io.File
 import java.io.FileOutputStream
@@ -34,6 +35,9 @@ class ProbeActivity : Activity() {
             textSize = 16f
         }
         setContentView(status)
+        // A screen that times out sends the probe to the background, where Android's app freezer
+        // stops it (seen on a lab phone, 2026-12-03): keep the display on while this screen shows.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (savedInstanceState != null) return  // a configuration change: the first run continues
         Thread({ run() }, "conformance-probe").start()
     }
