@@ -131,6 +131,8 @@ Where the rows came from:
   numbers equal Firebase's Xclipse 940 and 530 to the decibel: a second lab, the same result.
 * **Own phones** over adb: the Galaxy S24 Ultra (debuggable release of 8edb263, Android 17) and
   the owner's Galaxy S22 Exynos (1cf5fdc, Android 16).
+* **A Pixel 8a over USB** (adb, APK of 1cf5fdc, Android 16), the same Mali-G715 as the Pixel 8 on a
+  newer driver (r54p2 against r54p1); added later on 2026-12-03, during a 10-minute window.
 
 | GPU | Device | Subgroups (default, min-max, control) | Sort: renderer / mask / staged | Forced sizes | PSNR vs RTX, 32-bit keys: chiral / overlap / hornedlizard |
 |---|---|---|---|---|---|
@@ -143,6 +145,7 @@ Where the rows came from:
 | Xclipse 920 (Samsung 24.3.9) | Galaxy S22, Exynos 2200 (Samsung Remote Test Lab, Android 15) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 77 / 51 / 46 |
 | Xclipse 920 (Samsung 24.0.545) | Galaxy S22, Exynos 2200 (owner's phone, Android 16) | 64, 32-64, yes | pass / pass / pass | 32, 64 pass | 77 / 51 / 46 |
 | Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
+| Mali-G715 (r54p2) | Pixel 8a, Tensor G3 (USB) | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
 | Mali-G52 MC2 (Vulkan 1.1.177) | Galaxy A06, Helio G85 (Samsung Remote Test Lab) | — | not run: no Vulkan 1.3 device | — | — |
@@ -165,7 +168,9 @@ What the rows show:
   92–105 dB; the Xclipse 920, the first Xclipse generation, is closer to the Pixel 8's Mali (59 dB)
   than to those Xclipses (47 dB). The split is not the driver version: two Galaxy S22s, on Samsung
   driver 24.3.9 (Android 15) and on 24.0.545 (Android 16, the version the Xclipse 940 and 530 ran),
-  give the same 46.24 dB. It stays with the GPU, so it is the GPU's arithmetic in the fragment or
+  give the same 46.24 dB, and the Pixel 8a's Mali-G715 on driver r54p2 gives the Pixel 8's
+  figures on r54p1: the same chiral, overlap and hornedlizard PSNR at 32-bit keys, within 0.04 dB at
+  16-bit keys. It stays with the GPU, so it is the GPU's arithmetic in the fragment or
   blend path (for example reduced-precision blending), not our code; the exact cause is not
   confirmed.
 * **16-bit keys cost the same everywhere:** 59.8–60.3 dB against the same GPU's 32-bit image on

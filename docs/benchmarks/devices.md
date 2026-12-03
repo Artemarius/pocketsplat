@@ -60,6 +60,7 @@ the RTX (48 KB).
 | Intel UHD | desktop | 1.3.212 | Intel | 32, 8–32, ctl | 32 × 8 | 1 GB | 52.083 ns |
 | Adreno 750 | Galaxy S24 Ultra (own, 17) | 1.3.128 | Qualcomm bb11e2f361 | 64, 64–128, ctl | 64 × 4 | 128 MB | 52.083 ns |
 | Mali-G715 | Pixel 8 (FTL, 16) | 1.4.305 | r54p1 | 16, 16–16, ctl | 16 × 16 | 2 GB | 40.69 ns |
+| Mali-G715 | Pixel 8a (USB, 16) | 1.4.305 | r54p2 | 16, 16–16, ctl | 16 × 16 | 2 GB | 40.69 ns |
 | Mali-G68 | Galaxy A35, Exynos 1380 (FTL, 16) | 1.3.219 | r38p1 | 16, 16–16, ctl | 16 × 16 | 256 MB | 38.462 ns |
 | Xclipse 940 | Galaxy S24 SM-S921N, Exynos 2400 (FTL, 16) | 1.3.279 | Samsung 24.0.545 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
 | Xclipse 530 | Galaxy A55, Exynos 1480 (FTL, 16) | 1.3.279 | Samsung 24.0.545 | 64, 32–64, ctl | 64 × 4 | 4 GB | 39.062 ns |
