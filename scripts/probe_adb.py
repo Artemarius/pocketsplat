@@ -46,36 +46,52 @@ def main() -> int:
     parser.add_argument("--scene", default="data/raw/hornedlizard.spz")
     parser.add_argument("--timeout", type=float, default=240, help="seconds to wait for the probe")
     parser.add_argument("--keep-app", action="store_true", help="do not uninstall afterwards")
+    parser.add_argument("--no-logcat", action="store_true",
+                        help="never read logcat (Samsung's rdb bridge dropped the link on logcat dumps "
+                             "twice, 2026-12-03); wait for report.json instead")
+    parser.add_argument("--collect-only", action="store_true",
+                        help="the probe already ran: only pull the files, uninstall and record the row")
     parser.add_argument("--dry-run", action="store_true", help="print the matrix row, do not append")
     args = parser.parse_args()
 
     serial = args.serial
-    if serial.startswith("localhost:") or serial.startswith("127.0.0.1:"):
+    # A lab bridge (Samsung's rdb) registers the phone with adb itself; a second `adb connect`
+    # to it broke the link (2026-12-03), so connect only when adb does not list the serial yet.
+    listed = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=30).stdout
+    if serial not in listed and (serial.startswith("localhost:") or serial.startswith("127.0.0.1:")):
         subprocess.run(["adb", "connect", serial], capture_output=True, text=True, timeout=60)
-    model = adb(serial, "shell", "getprop", "ro.product.model").strip()
-    soc = adb(serial, "shell", "getprop", "ro.soc.model", check=False).strip()
+    model = adb(serial, "shell", "getprop", "ro.product.model", timeout=60).strip()
+    soc = adb(serial, "shell", "getprop", "ro.soc.model", check=False, timeout=60).strip()
     print(f"device: {model} (soc {soc or '?'})")
 
-    print("installing", args.apk)
-    adb(serial, "install", "-r", "-g", args.apk)
-    adb(serial, "logcat", "-c", check=False)
-    adb(serial, "shell", "am", "start", "-n", ACTIVITY)
+    if not args.collect_only:
+        print("installing", args.apk)
+        adb(serial, "install", "-r", "-g", args.apk)
+        if not args.no_logcat:
+            adb(serial, "logcat", "-c", check=False, timeout=60)
+        adb(serial, "shell", "am", "start", "-n", ACTIVITY, timeout=60)
     deadline = time.time() + args.timeout
     log = ""
+    done = False
     while time.time() < deadline:
         time.sleep(5)
-        log = adb(serial, "logcat", "-d", "-s", "PocketSplat:V", check=False)
-        if "conformance: done" in log:
+        if args.no_logcat:
+            # Only short outputs: wait for the report file the activity writes at the end.
+            listing = adb(serial, "shell", "ls", DEVICE_DIR + "/report.json", check=False, timeout=60)
+            done = "No such file" not in listing and "report.json" in listing
+        else:
+            log = adb(serial, "logcat", "-d", "-s", "PocketSplat:V", check=False, timeout=60)
+            done = "conformance: done" in log
+        if done:
             break
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "logcat.txt").write_text(log, encoding="utf-8")
-    done = "conformance: done" in log
     print("probe finished" if done else f"probe did not finish within {args.timeout:.0f} s (logcat saved)")
     if done:
         adb(serial, "pull", DEVICE_DIR + "/.", str(out))
     if not args.keep_app:
-        adb(serial, "uninstall", PACKAGE, check=False)
+        adb(serial, "uninstall", PACKAGE, check=False, timeout=120)
         print("uninstalled")
     if not (out / "report.json").exists() and "conformance-json" not in log:
         print("no report: see", out / "logcat.txt")
