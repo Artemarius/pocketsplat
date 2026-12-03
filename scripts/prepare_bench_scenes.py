@@ -7,7 +7,9 @@ For each requested scene (data/manifest.json name):
      docs/benchmarks/cleaning-<name>.md (the same report clean_all.py writes).
   2. Budget cuts of that cleaned cloud for every --budgets value below its count, with every
      other op neutralized (alpha 0, no scale cap, no needle clamp, no SOR), so a cut differs from
-     the full cloud by the importance prune alone -> <name>-<n>m.sh1.ply.
+     the full cloud by the importance prune alone -> <name>-<n>m.sh1.ply. The ranking is pinned to
+     the world rule (`--budget-core 1`, importance alone), which made every variant behind the
+     recorded bench CSVs, whatever the library's default (ADR-0020); --budget-core Q picks another.
   3. SH 0 copies (`splatconv convert --sh 0`) and GPU packs (`splatconv pack`) of each variant.
 
 Outputs land in data/derived/bench/ (gitignored). The PLYs are what the web viewers load
@@ -45,6 +47,8 @@ def main() -> int:
     parser.add_argument("--splatconv", type=Path,
                         default=REPO / "build" / "tools" / "splatconv" / "Release" / "splatconv.exe")
     parser.add_argument("--no-packs", action="store_true")
+    parser.add_argument("--budget-core", default="1",
+                        help="budget ranking (splatconv --budget-core): 1 = world rule, the recorded variants")
     args = parser.parse_args()
 
     manifest = {e["name"]: e for e in json.loads((REPO / "data" / "manifest.json").read_text(encoding="utf-8"))}
@@ -74,7 +78,7 @@ def main() -> int:
             cut = OUT / f"{name}-{tag}.sh1.ply"
             if not cut.exists():
                 splatconv(args.splatconv, "clean", str(full), str(cut), "--sh", "1", "--budget", str(n),
-                          *BUDGET_ONLY)
+                          "--budget-core", args.budget_core, *BUDGET_ONLY)
             variants.append((tag, cut))
 
         for tag, sh1 in variants:
