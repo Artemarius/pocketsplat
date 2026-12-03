@@ -116,8 +116,8 @@ android {
         applicationId = "com.pocketsplat.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0-$gitHash" + if (gitDirty) "-dirty" else ""  // hash: bench_android.py labels runs by it
+        versionCode = 7
+        versionName = "0.7.0-$gitHash" + if (gitDirty) "-dirty" else ""  // hash: bench_android.py labels runs by it
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
