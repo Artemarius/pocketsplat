@@ -131,6 +131,7 @@ Xclipse 940 and 530 to the decibel.
 | Mali-G715 (r54p1) | Pixel 8, Tensor G3 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
+| Mali-G52 MC2 (Vulkan 1.1.177) | Galaxy A06, Helio G85 (Samsung Remote Test Lab) | — | not run: no Vulkan 1.3 device | — | — |
 
 What the rows show:
 
@@ -158,7 +159,9 @@ What the rows show:
 max channel error per pixel against it, on a fixed 0–8 scale (made by
 `scripts/make_xvendor_media.py`).*
 
-Not covered: older Mali generations (Bifrost, whose 4- or 8-lane subgroups the sort refuses
-unless the driver offers size control), Adreno 6xx, and any device without Vulkan 1.3. A Bifrost
-or a 1.2-only phone would show up as a refused or no-context row, which is the probe's intended
-behaviour, not a crash.
+The Galaxy A06 (Mali-G52, Bifrost, Android 14) shows the refusal path: its driver offers Vulkan
+1.1 only, so PocketSplat cannot run there, and the probe reports that with the GPU it found
+instead of crashing.
+
+Not covered: a Bifrost Mali with Vulkan 1.3 (its 4- or 8-lane subgroups would need subgroup size
+control for the sort's 16-lane floor) and Adreno 6xx.
