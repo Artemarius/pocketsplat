@@ -132,6 +132,7 @@ Xclipse 940 and 530 to the decibel.
 | Mali-G68 (r38p1) | Galaxy A35, Exynos 1380 | 16, 16-16, yes | pass / pass / pass | 16 pass | 77 / 51 / 46 |
 | PowerVR DXT-48-1536 (24.3) | Pixel 10 Pro, Tensor G5 | 128, 4-128, yes | pass / pass / pass | 16, 128 pass | 77 / 51 / 46 |
 | Mali-G52 MC2 (Vulkan 1.1.177) | Galaxy A06, Helio G85 (Samsung Remote Test Lab) | — | not run: no Vulkan 1.3 device | — | — |
+| Mali-G68 MC4 (Vulkan 1.1.177) | Galaxy A34, Dimensity 1080 (Samsung Remote Test Lab) | — | not run: no Vulkan 1.3 device | — | — |
 
 What the rows show:
 
@@ -162,6 +163,11 @@ max channel error per pixel against it, on a fixed 0–8 scale (made by
 The Galaxy A06 (Mali-G52, Bifrost, Android 14) shows the refusal path: its driver offers Vulkan
 1.1 only, so PocketSplat cannot run there, and the probe reports that with the GPU it found
 instead of crashing.
+
+The Galaxy A34 shows that the GPU model alone does not decide it: its Mali-G68 with MediaTek's
+driver build (Dimensity 1080, Android 14) offers Vulkan 1.1 only, while the same GPU with
+Samsung's Exynos build in the Galaxy A35 (r38p1, Android 16) offers 1.3 and passes every check.
+Which phones can run PocketSplat depends on the chip maker's driver, not only on the GPU.
 
 Not covered: a Bifrost Mali with Vulkan 1.3 (its 4- or 8-lane subgroups would need subgroup size
 control for the sort's 16-lane floor) and Adreno 6xx.
