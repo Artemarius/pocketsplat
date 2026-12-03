@@ -125,3 +125,32 @@ explicitly (CSV header, `importance_threshold` column).
   8-bit digits, so the only widths are 16, 24 and 32 bits, and 16 is already within budget.
 * Amortized or asynchronous sorting: the order lags the camera. Kept as a lever for the thermal
   controller (Phase 4).
+
+**Amendment 2026-12-03 (S41): 16-bit keys while the camera moves.** The open question was whether
+16-bit keys make splats pop in motion; the still images above could not show it. `scripts/key_popping.py`
+renders slow camera paths at the app's start view (ADR-0014) on the desktop host, every frame in one
+process (`pocketsplat-desktop --pose-file`): a ±10° swing and a dolly to 0.65 of the distance and back,
+120 frames each, 864×1872, six scenes. Both arms use the contribution cull 0.1, so the key width is the
+only difference. Popping is measured as the part of the 16-bit sequence's frame-to-frame change that
+the 32-bit sequence does not have (`benchmarks/key-popping-cc2980f-2026-12-03.csv`):
+
+* **Small but real.** Per frame, 0.005–0.07 % of pixels (about 80–1,100 of 1.6 M) jump by more than 8
+  levels; the 99.9th percentile is 3–7 levels; single pixels jump by up to 85 levels. 32-bit keys on
+  the same path: 0.000–0.001 %. Worst on foliage (beetle 0.06–0.07 %, stump and bicycle 0.03–0.04 %),
+  least on the indoor room (0.005–0.009 %). In the image they are single thin splats that flash for a
+  frame, scattered through fine detail.
+* **Not masked at low speed.** Where the camera moves slowest (the swing's turning points, the dolly's
+  ends), the flicker falls by only 14–45 % against the fastest frames, while the change that motion
+  causes anyway falls to 0.3–11 % of pixels. A ±1° swing (about 3°/s) still shows
+  ~750 flickering pixels per frame on beetle and ~140 on museum1.
+* **Tied to the path.** Two 16-bit runs flicker at the same pixels 68 % of the time (beetle). The log
+  depth quantization is monotone, so every 16-bit error is a tie; the overlap shows where ties fall
+  along the path, while how they resolve follows the compaction's slot order, which is driver-specific.
+  These are RTX numbers: the Adreno resolves ties in its own order.
+* **The static frame does not flicker.** With the camera still, the compute chain is skipped and the
+  last order is kept.
+
+Clips of the worst crops (16-bit left, 32-bit right, 60 fps and quarter speed) were made for an owner
+look; they are not committed. The default stays 16-bit until that look and a by-eye check on the S24U.
+If the popping is judged visible, the cheaper fix is a deterministic tie order (the sort is stable, so an
+order-preserving compaction in the preprocess would fix the order within ties), not 32-bit keys (8.3 instead of 4.4 ns per key on the 750).
